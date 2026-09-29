@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-primary: #2563eb;
+}
+
 :root {
   font-family: Inter, system-ui, sans-serif;
   line-height: 1.5;
@@ -20,4 +24,8 @@ body {
 
 #root {
   min-height: 100vh;
+}
+
+.active hr{
+  @apply block
 }
