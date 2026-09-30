@@ -8,12 +8,12 @@ const Navbar = () => {
     const navigate= useNavigate();
 
     const [showMenu, setShowMenu] = useState(false)
-    const [token, setToken] = useState(true)
+    const [token, setToken] = useState(false)
 
   return (
-    <div className='flex items-center justify-between text-sm py-4 mb-5 border-b border-b-gray-400'>
-        <img className='w-44 cursor-pointer' src={assets.logo}/>
-        <ul className='hidden md:flex item-start gap-5 font-medium'>
+    <div className='relative mb-5 flex items-center justify-between border-b border-b-gray-200 py-4 text-sm'>
+        <img className='w-36 cursor-pointer sm:w-44' src={assets.logo} alt='HealthHub' onClick={() => navigate('/')} />
+        <ul className='hidden items-start gap-5 font-medium md:flex'>
             <NavLink to="/">
                 <li className='py-1'>HOME</li>
                 <hr className='border-none outline-none h-0.5 bg-primary w-3/5 m-auto hidden'/>
@@ -31,7 +31,7 @@ const Navbar = () => {
                 <hr className='border-none outline-none h-0.5 bg-primary w-3/5 m-auto hidden'/>
             </NavLink>
         </ul>
-        <div className='flex items-center gap-4'>
+        <div className='flex items-center gap-3'>
             {
             token
                 ?<div className='relative'>
@@ -54,9 +54,19 @@ const Navbar = () => {
                         </div>
                     </div>
 
-                :<button onClick={()=>navigate('/login')} className='bg-primary text-white px-8 py-3 rounded-full font-light hidden md:block'>Create account</button>
+                :<button onClick={()=>navigate('/login')} className='hidden rounded-full bg-primary px-7 py-3 text-xs font-medium text-white transition hover:bg-blue-700 md:block'>Create account</button>
             }
+            <button type='button' className='block md:hidden' onClick={() => setShowMenu((open) => !open)} aria-label='Toggle navigation menu' aria-expanded={showMenu}>
+                <img className='w-6' src={showMenu ? assets.cross_icon : assets.menu_icon} alt='' />
+            </button>
         </div>
+        {showMenu && <div className='absolute right-0 top-full z-50 mt-2 flex w-48 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow-lg ring-1 ring-slate-100 md:hidden'>
+            <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/'>Home</NavLink>
+            <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/doctors'>All doctors</NavLink>
+            <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/about'>About</NavLink>
+            <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/contact'>Contact</NavLink>
+            {!token && <button type='button' onClick={() => navigate('/login')} className='mt-1 rounded bg-primary px-3 py-2 text-left text-white'>Create account</button>}
+        </div>}
     </div>
   )
 }
