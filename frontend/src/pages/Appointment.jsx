@@ -1,10 +1,119 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { assets, doctors } from '../assets/assets'
 
 const Appointment = () => {
+  const { docId } = useParams()
+  const doctor = doctors.find((item) => item._id === docId)
+  const relatedDoctors = doctors.filter((item) => item._id !== docId).slice(0, 5)
+  const [selectedDay, setSelectedDay] = useState(0)
+  const [selectedTime, setSelectedTime] = useState('9:00 am')
+  const [bookingMessage, setBookingMessage] = useState('')
+
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date()
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() + index)
+    return date
+  })
+  const timeSlots = ['8:00 am', '8:30 am', '9:00 am', '9:30 am', '10:00 am', '10:30 am', '11:00 am', '11:30 am']
+
+  if (!doctor) {
+    return (
+      <main className='mx-auto max-w-5xl py-20 text-center'>
+        <h1 className='text-2xl font-semibold text-slate-800'>Doctor not found</h1>
+        <Link className='mt-5 inline-flex text-sm text-primary underline' to='/doctors'>Browse doctors</Link>
+      </main>
+    )
+  }
+
   return (
-    <div>
-        
-    </div>
+    <main className='mx-auto max-w-6xl pb-12'>
+      <section className='grid gap-4 md:grid-cols-[minmax(230px,310px)_minmax(0,1fr)]'>
+        <div className='flex aspect-[4/4.2] max-h-[390px] items-end justify-center overflow-hidden rounded-lg bg-primary md:aspect-auto md:max-h-none md:min-h-[350px]'>
+          <img className='h-full w-full object-contain object-bottom' src={doctor.image} alt={doctor.name} />
+        </div>
+
+        <div className='rounded-lg border border-slate-300 p-5 sm:p-8'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-2xl font-semibold text-slate-800 sm:text-3xl'>{doctor.name}</h1>
+            <img className='h-5 w-5' src={assets.verified_icon} alt='Verified doctor' />
+          </div>
+          <div className='mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600 sm:text-base'>
+            <span>{doctor.degree} - {doctor.speciality}</span>
+            <span className='rounded-full border border-slate-400 px-3 py-1 text-xs'>{doctor.experience}</span>
+          </div>
+
+          <h2 className='mt-5 flex items-center gap-2 text-sm font-semibold text-slate-800'>
+            About
+            <img className='h-4 w-4' src={assets.info_icon} alt='' />
+          </h2>
+          <p className='mt-2 max-w-4xl text-sm leading-6 text-slate-600'>{doctor.about}</p>
+          <p className='mt-5 text-base text-slate-600'>Appointment fee: <span className='font-semibold text-slate-800'>${doctor.fees}</span></p>
+        </div>
+      </section>
+
+      <section className='mt-9 md:ml-[calc(310px+1rem)] md:max-w-4xl'>
+        <h2 className='text-lg font-semibold text-slate-700'>Booking slots</h2>
+
+        <div className='mt-5 flex gap-3 overflow-x-auto pb-3' aria-label='Choose appointment day'>
+          {days.map((date, index) => (
+            <button
+              type='button'
+              key={date.toISOString()}
+              aria-pressed={selectedDay === index}
+              onClick={() => { setSelectedDay(index); setBookingMessage('') }}
+              className={`flex h-[106px] w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-full border text-sm transition ${selectedDay === index ? 'border-primary bg-primary text-white shadow-md shadow-blue-200' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
+            >
+              <span className='font-medium'>{date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}</span>
+              <span className='text-lg'>{date.getDate()}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className='mt-3 flex gap-2.5 overflow-x-auto pb-3' aria-label='Choose appointment time'>
+          {timeSlots.map((time) => (
+            <button
+              type='button'
+              key={time}
+              aria-pressed={selectedTime === time}
+              onClick={() => { setSelectedTime(time); setBookingMessage('') }}
+              className={`shrink-0 rounded-full border px-4 py-2 text-xs transition sm:px-5 sm:text-sm ${selectedTime === time ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
+            >
+              {time}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type='button'
+          onClick={() => setBookingMessage(`Selected ${days[selectedDay].toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} at ${selectedTime}.`)}
+          className='mt-6 min-h-12 w-full rounded-full bg-primary px-8 py-3 text-sm font-medium text-white shadow-md shadow-blue-200 transition hover:bg-blue-700 sm:w-auto sm:min-w-[280px]'
+        >
+          Book an appointment
+        </button>
+        {bookingMessage && <p className='mt-3 text-sm text-emerald-700' role='status'>{bookingMessage} Sign in to complete your booking. <Link className='font-medium underline' to='/login'>Sign in</Link></p>}
+      </section>
+
+      <section className='mt-20 text-center sm:mt-24'>
+        <h2 className='text-2xl font-semibold text-slate-800 sm:text-3xl'>Related Doctors</h2>
+        <p className='mx-auto mt-3 max-w-md text-xs leading-5 text-slate-500'>Simply browse through our extensive list of trusted doctors.</p>
+        <div className='mt-8 grid grid-cols-2 gap-3 text-left sm:grid-cols-3 sm:gap-4 lg:grid-cols-5'>
+          {relatedDoctors.map((relatedDoctor) => (
+            <Link to={`/appointment/${relatedDoctor._id}`} className='overflow-hidden rounded-md border border-blue-100 bg-white transition hover:-translate-y-1 hover:shadow-md' key={relatedDoctor._id}>
+              <div className='flex h-40 items-end justify-center bg-[#e9edff] sm:h-44'>
+                <img className='h-full w-full object-contain' src={relatedDoctor.image} alt={relatedDoctor.name} />
+              </div>
+              <div className='p-3'>
+                <p className='flex items-center gap-1 text-[10px] text-emerald-500'><span className='h-1.5 w-1.5 rounded-full bg-emerald-500' /> Available</p>
+                <h3 className='mt-1 truncate text-xs font-medium text-slate-800'>{relatedDoctor.name}</h3>
+                <p className='text-[10px] text-slate-500'>{relatedDoctor.speciality}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </main>
   )
 }
 
