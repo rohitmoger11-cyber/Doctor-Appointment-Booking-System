@@ -56,14 +56,14 @@ const Appointment = () => {
       <section className='mt-9 md:ml-[calc(310px+1rem)] md:max-w-4xl'>
         <h2 className='text-lg font-semibold text-slate-700'>Booking slots</h2>
 
-        <div className='mt-5 flex gap-3 overflow-x-auto pb-3' aria-label='Choose appointment day'>
+        <div className='mt-5 flex snap-x snap-mandatory touch-pan-x gap-3 overflow-x-auto overscroll-x-contain pb-3' aria-label='Choose appointment day'>
           {days.map((date, index) => (
             <button
               type='button'
               key={date.toISOString()}
               aria-pressed={selectedDay === index}
               onClick={() => { setSelectedDay(index); setBookingMessage('') }}
-              className={`flex h-[106px] w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-full border text-sm transition ${selectedDay === index ? 'border-primary bg-primary text-white shadow-md shadow-blue-200' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
+              className={`flex h-[106px] w-[72px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-full border text-sm transition ${selectedDay === index ? 'border-primary bg-primary text-white shadow-md shadow-blue-200' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
             >
               <span className='font-medium'>{date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}</span>
               <span className='text-lg'>{date.getDate()}</span>
@@ -71,14 +71,14 @@ const Appointment = () => {
           ))}
         </div>
 
-        <div className='mt-3 flex gap-2.5 overflow-x-auto pb-3' aria-label='Choose appointment time'>
+        <div className='mt-3 flex snap-x snap-mandatory touch-pan-x gap-2.5 overflow-x-auto overscroll-x-contain pb-3' aria-label='Choose appointment time'>
           {timeSlots.map((time) => (
             <button
               type='button'
               key={time}
               aria-pressed={selectedTime === time}
               onClick={() => { setSelectedTime(time); setBookingMessage('') }}
-              className={`shrink-0 rounded-full border px-4 py-2 text-xs transition sm:px-5 sm:text-sm ${selectedTime === time ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
+              className={`shrink-0 snap-start rounded-full border px-4 py-2 text-xs transition sm:px-5 sm:text-sm ${selectedTime === time ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
             >
               {time}
             </button>
