@@ -1,8 +1,11 @@
 import React, { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { assets, doctors } from '../assets/assets'
+import { getCurrentDemoUser } from '../context/demoAuth'
+import { createDemoAppointment } from '../context/demoAppointments'
 
 const Appointment = () => {
+  const navigate = useNavigate()
   const { docId } = useParams()
   const doctor = doctors.find((item) => item._id === docId)
   const relatedDoctors = doctors.filter((item) => item._id !== docId).slice(0, 5)
@@ -17,6 +20,32 @@ const Appointment = () => {
     return date
   })
   const timeSlots = ['8:00 am', '8:30 am', '9:00 am', '9:30 am', '10:00 am', '10:30 am', '11:00 am', '11:30 am']
+
+  const handleBooking = () => {
+    if (!getCurrentDemoUser()) {
+      setBookingMessage('Please log in to complete your appointment booking.')
+      return
+    }
+
+    const selectedDate = days[selectedDay]
+    const date = [selectedDate.getFullYear(), String(selectedDate.getMonth() + 1).padStart(2, '0'), String(selectedDate.getDate()).padStart(2, '0')].join('-')
+
+    try {
+      createDemoAppointment({
+        doctorId: doctor._id,
+        doctorName: doctor.name,
+        doctorImage: doctor.image,
+        speciality: doctor.speciality,
+        doctorAddress: doctor.address,
+        date,
+        time: selectedTime,
+        fee: doctor.fees
+      })
+      navigate('/My-Appointment')
+    } catch (bookingError) {
+      setBookingMessage(bookingError.message)
+    }
+  }
 
   if (!doctor) {
     return (
@@ -87,12 +116,12 @@ const Appointment = () => {
 
         <button
           type='button'
-          onClick={() => setBookingMessage(`Selected ${days[selectedDay].toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} at ${selectedTime}.`)}
+          onClick={handleBooking}
           className='mt-6 min-h-12 w-full rounded-full bg-primary px-8 py-3 text-sm font-medium text-white shadow-md shadow-blue-200 transition hover:bg-blue-700 sm:w-auto sm:min-w-[280px]'
         >
           Book an appointment
         </button>
-        {bookingMessage && <p className='mt-3 text-sm text-emerald-700' role='status'>{bookingMessage} Sign in to complete your booking. <Link className='font-medium underline' to='/login'>Sign in</Link></p>}
+        {bookingMessage && <p className='mt-3 text-sm text-slate-600' role='status'>{bookingMessage} {!getCurrentDemoUser() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
       </section>
 
       <section className='mt-20 text-center sm:mt-24'>

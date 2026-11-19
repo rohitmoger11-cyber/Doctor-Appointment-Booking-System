@@ -3,14 +3,16 @@ import { assets } from '../assets/assets'
 
 const Header = () => {
   return (
-    <section className='relative flex min-h-[420px] flex-col overflow-hidden rounded-lg bg-primary px-6 sm:px-10 md:min-h-[440px] md:flex-row md:px-14 lg:px-16'>
-        <div className='relative z-10 flex flex-1 flex-col justify-center gap-5 py-12 md:gap-6 md:py-16'>
-            <h1 className='max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[52px]'>
+        <section className='relative flex min-h-[420px] overflow-hidden rounded-lg px-6 sm:px-10 md:min-h-[440px] md:px-14 lg:px-16'>
+                <img className='absolute inset-0 h-full w-full object-cover object-center' src={assets.hospital_img} alt='HealthHub clinic exterior' />
+                <div className='absolute inset-0 bg-slate-950/20' aria-hidden='true' />
+                <div className='relative z-10 flex min-h-[420px] w-full flex-col justify-center gap-5 py-12 md:min-h-[440px] md:max-w-[62%] md:gap-6 md:py-16'>
+            <h1 className='max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)] sm:text-5xl lg:text-[52px]'>
                 Book Appointment <br /> With Trusted Doctors
             </h1>
             <div className='flex items-center gap-3'>
                 <img className='w-24 sm:w-28' src={assets.group_profiles} alt='Patients who use HealthHub' />
-                <p className='max-w-xs text-xs leading-5 text-white/90'>
+                <p className='max-w-xs text-xs leading-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]'>
                     Simply browse through our extensive list of trusted doctors, schedule your appointment hassle-free.
                 </p>
             </div>
@@ -19,10 +21,7 @@ const Header = () => {
                 <img className='w-3' src={assets.arrow_icon} alt='' />
             </a>
         </div>
-        <div className='relative mt-auto flex flex-1 items-end justify-center md:justify-end'>
-            <img className='w-[85%] max-w-[440px] object-contain object-bottom sm:w-[70%] md:w-full md:max-w-[500px]' src={assets.header_img} alt='Trusted HealthHub doctors' />
-                </div>
-        </section>
+    </section>
   )
 }
 
