@@ -5,9 +5,9 @@ const Header = () => {
   return (
         <section className='relative flex min-h-[420px] overflow-hidden rounded-lg px-6 sm:px-10 md:min-h-[440px] md:px-14 lg:px-16'>
                 <img className='absolute inset-0 h-full w-full object-cover object-center' src={assets.hospital_img} alt='HealthHub clinic exterior' />
-                <div className='absolute inset-0 bg-slate-950/20' aria-hidden='true' />
-                <div className='relative z-10 flex min-h-[420px] w-full flex-col justify-center gap-5 py-12 md:min-h-[440px] md:max-w-[62%] md:gap-6 md:py-16'>
-            <h1 className='max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)] sm:text-5xl lg:text-[52px]'>
+                <div className='absolute inset-0 bg-gradient-to-r from-slate-950/60 via-slate-950/25 to-transparent' aria-hidden='true' />
+                <div className='relative z-10 flex min-h-[420px] w-full flex-col justify-center gap-5 py-12 md:min-h-[440px] md:max-w-[54%] md:gap-6 md:py-16'>
+            <h1 className='max-w-xl text-3xl font-semibold leading-[1.08] tracking-tight text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)] sm:text-4xl lg:text-[44px]'>
                 Book Appointment <br /> With Trusted Doctors
             </h1>
             <div className='flex items-center gap-3'>
