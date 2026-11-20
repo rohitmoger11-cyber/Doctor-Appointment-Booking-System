@@ -1,17 +1,19 @@
-import React, { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { assets, doctors } from '../assets/assets'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { assets } from '../assets/assets'
 import { getCurrentDemoUser } from '../context/demoAuth'
 import { createDemoAppointment } from '../context/demoAppointments'
+import { useDemoDoctors } from '../context/demoDoctors'
 
 const Appointment = () => {
-  const navigate = useNavigate()
   const { docId } = useParams()
+  const doctors = useDemoDoctors()
   const doctor = doctors.find((item) => item._id === docId)
   const relatedDoctors = doctors.filter((item) => item._id !== docId).slice(0, 5)
   const [selectedDay, setSelectedDay] = useState(0)
   const [selectedTime, setSelectedTime] = useState('9:00 am')
   const [bookingMessage, setBookingMessage] = useState('')
+  const [bookedSlot, setBookedSlot] = useState('')
 
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date()
@@ -20,15 +22,16 @@ const Appointment = () => {
     return date
   })
   const timeSlots = ['8:00 am', '8:30 am', '9:00 am', '9:30 am', '10:00 am', '10:30 am', '11:00 am', '11:30 am']
+  const selectedDate = days[selectedDay]
+  const selectedDateKey = [selectedDate.getFullYear(), String(selectedDate.getMonth() + 1).padStart(2, '0'), String(selectedDate.getDate()).padStart(2, '0')].join('-')
+  const currentSlotKey = `${doctor?._id}:${selectedDateKey}:${selectedTime}`
+  const isCurrentSlotBooked = bookedSlot === currentSlotKey
 
   const handleBooking = () => {
     if (!getCurrentDemoUser()) {
       setBookingMessage('Please log in to complete your appointment booking.')
       return
     }
-
-    const selectedDate = days[selectedDay]
-    const date = [selectedDate.getFullYear(), String(selectedDate.getMonth() + 1).padStart(2, '0'), String(selectedDate.getDate()).padStart(2, '0')].join('-')
 
     try {
       createDemoAppointment({
@@ -37,11 +40,12 @@ const Appointment = () => {
         doctorImage: doctor.image,
         speciality: doctor.speciality,
         doctorAddress: doctor.address,
-        date,
+        date: selectedDateKey,
         time: selectedTime,
         fee: doctor.fees
       })
-      navigate('/My-Appointment')
+      setBookedSlot(currentSlotKey)
+      setBookingMessage('Appointment booked successfully. You can view it later from My Appointments.')
     } catch (bookingError) {
       setBookingMessage(bookingError.message)
     }
@@ -91,7 +95,12 @@ const Appointment = () => {
               type='button'
               key={date.toISOString()}
               aria-pressed={selectedDay === index}
-              onClick={() => { setSelectedDay(index); setBookingMessage('') }}
+              onClick={() => {
+                if (selectedDay !== index) {
+                  setSelectedDay(index)
+                  setBookingMessage('')
+                }
+              }}
               className={`flex h-[106px] w-[72px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-full border text-sm transition ${selectedDay === index ? 'border-primary bg-primary text-white shadow-md shadow-blue-200' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
             >
               <span className='font-medium'>{date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}</span>
@@ -106,7 +115,12 @@ const Appointment = () => {
               type='button'
               key={time}
               aria-pressed={selectedTime === time}
-              onClick={() => { setSelectedTime(time); setBookingMessage('') }}
+              onClick={() => {
+                if (selectedTime !== time) {
+                  setSelectedTime(time)
+                  setBookingMessage('')
+                }
+              }}
               className={`shrink-0 snap-start rounded-full border px-4 py-2 text-xs transition sm:px-5 sm:text-sm ${selectedTime === time ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}
             >
               {time}
@@ -117,11 +131,12 @@ const Appointment = () => {
         <button
           type='button'
           onClick={handleBooking}
-          className='mt-6 min-h-12 w-full rounded-full bg-primary px-8 py-3 text-sm font-medium text-white shadow-md shadow-blue-200 transition hover:bg-blue-700 sm:w-auto sm:min-w-[280px]'
+          disabled={isCurrentSlotBooked}
+          className='mt-6 min-h-12 w-full rounded-full bg-primary px-8 py-3 text-sm font-medium text-white shadow-md shadow-blue-200 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto sm:min-w-[280px]'
         >
-          Book an appointment
+          {isCurrentSlotBooked ? 'Appointment booked' : 'Book an appointment'}
         </button>
-        {bookingMessage && <p className='mt-3 text-sm text-slate-600' role='status'>{bookingMessage} {!getCurrentDemoUser() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
+        {bookingMessage && <p className={`mt-3 text-sm ${bookingMessage.startsWith('Appointment booked') ? 'text-emerald-700' : 'text-slate-600'}`} role='status'>{bookingMessage} {!getCurrentDemoUser() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
       </section>
 
       <section className='mt-20 text-center sm:mt-24'>

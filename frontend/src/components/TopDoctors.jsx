@@ -1,8 +1,9 @@
-import React from 'react'
 import { Link } from 'react-router-dom'
-import { doctors } from '../assets/assets'
+import { useDemoDoctors } from '../context/demoDoctors'
 
 const TopDoctors = () => {
+  const doctors = useDemoDoctors()
+
   return (
     <section id='doctors' className='mx-auto max-w-5xl text-center'>
       <h2 className='text-2xl font-semibold text-slate-800 sm:text-3xl'>Top Doctors to Book</h2>

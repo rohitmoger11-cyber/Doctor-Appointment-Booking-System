@@ -1,9 +1,10 @@
-import React from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { doctors, specialityData } from '../assets/assets'
+import { specialityData } from '../assets/assets'
+import { useDemoDoctors } from '../context/demoDoctors'
 
 const Doctors = () => {
   const { speciality } = useParams()
+  const doctors = useDemoDoctors()
   const filteredDoctors = speciality
     ? doctors.filter((doctor) => doctor.speciality.toLowerCase() === speciality.trim().toLowerCase())
     : doctors

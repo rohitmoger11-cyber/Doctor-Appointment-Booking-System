@@ -19,6 +19,53 @@ const announceChange = (email) => {
 
 export const getDemoAppointments = (email) => readAppointments(email)
 
+export const getAllDemoAppointments = () => {
+  const appointments = []
+
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index)
+    if (!key?.startsWith('healthhub_demo_appointments:')) continue
+
+    const email = key.slice('healthhub_demo_appointments:'.length)
+    for (const appointment of readAppointments(email)) {
+      appointments.push({ ...appointment, patientEmail: email })
+    }
+  }
+
+  return appointments.sort((first, second) => (
+    `${second.date || ''} ${second.time || ''}`.localeCompare(`${first.date || ''} ${first.time || ''}`)
+  ))
+}
+
+export const cancelAnyDemoAppointment = (email, id) => {
+  const appointments = readAppointments(email)
+  const nextAppointments = appointments.filter((appointment) => appointment.id !== id)
+
+  if (nextAppointments.length === appointments.length) {
+    throw new Error('This appointment could not be found.')
+  }
+
+  localStorage.setItem(getStorageKey(email), JSON.stringify(nextAppointments))
+  announceChange(email)
+  return nextAppointments
+}
+
+export const updateAnyDemoAppointment = (email, id, updates) => {
+  const appointments = readAppointments(email)
+  let found = false
+  const nextAppointments = appointments.map((appointment) => {
+    if (appointment.id !== id) return appointment
+    found = true
+    return { ...appointment, ...updates }
+  })
+
+  if (!found) throw new Error('This appointment could not be found.')
+
+  localStorage.setItem(getStorageKey(email), JSON.stringify(nextAppointments))
+  announceChange(email)
+  return nextAppointments
+}
+
 export const createDemoAppointment = (appointment) => {
   const user = getCurrentDemoUser()
   if (!user) throw new Error('Please log in before booking an appointment.')

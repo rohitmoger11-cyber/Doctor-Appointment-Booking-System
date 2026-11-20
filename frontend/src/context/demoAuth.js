@@ -40,6 +40,16 @@ export const getCurrentDemoUser = () => {
   }
 }
 
+export const getDemoPatients = () => readUsers().map(({ name, email, phone, address, birthday, gender, photo }) => ({
+  name,
+  email,
+  phone: phone || '',
+  address: address || '',
+  birthday: birthday || '',
+  gender: gender || '',
+  photo: photo || ''
+}))
+
 export const createDemoAccount = async (name, email, password) => {
   const normalizedEmail = email.trim().toLowerCase()
   const users = readUsers()
