@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { assets } from '../assets/assets'
-import { getAllDemoAppointments, updateAnyDemoAppointment } from '../context/demoAppointments'
 import { getDemoPatients } from '../context/demoAuth'
-import { getCurrentDemoDoctor, loginDemoDoctor, logoutDemoDoctor } from '../context/demoDoctorAuth'
+import { APPOINTMENTS_CHANGE_EVENT, getAllDemoAppointments, updateAnyDemoAppointment } from '../context/demoAppointments'
+import { getCurrentDemoDoctor, logoutDemoDoctor } from '../context/demoDoctorAuth'
 import { useDemoDoctors } from '../context/demoDoctors'
 
 const doctorNavigation = [
@@ -31,63 +31,7 @@ const formatAppointmentDate = (date, time) => {
   return `${parsedDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}${time ? `, ${time}` : ''}`
 }
 
-const DoctorLogin = ({ onLogin }) => {
-  const [error, setError] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    setError('')
-    const formData = new FormData(event.currentTarget)
-    try {
-      loginDemoDoctor(formData.get('email'), formData.get('password'))
-      onLogin()
-    } catch (loginError) {
-      setError(loginError.message)
-    }
-  }
-
-  return (
-    <main className='flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10'>
-      <section className='w-full max-w-md rounded-xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9'>
-        <Link to='/' className='inline-flex items-center gap-2'>
-          <img className='w-36' src={assets.logo} alt='HealthHub' />
-          <span className='rounded-full border border-slate-300 px-2 py-0.5 text-[10px] text-slate-600'>Doctor</span>
-        </Link>
-        <h1 className='mt-8 text-2xl font-semibold text-slate-800'>Doctor portal</h1>
-        <p className='mt-2 text-sm text-slate-500'>Sign in to manage your appointments and profile.</p>
-        <form className='mt-7 space-y-4' onSubmit={handleSubmit}>
-          <label className='block text-sm font-medium text-slate-700' htmlFor='doctor-login-email'>
-            Email
-            <input id='doctor-login-email' name='email' type='email' autoComplete='username' required className='mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-blue-100' />
-          </label>
-          <label className='block text-sm font-medium text-slate-700' htmlFor='doctor-login-password'>
-            Password
-            <span className='relative mt-1.5 block'>
-              <input id='doctor-login-password' name='password' type={showPassword ? 'text' : 'password'} autoComplete='current-password' required className='h-11 w-full rounded-md border border-slate-300 px-3 pr-11 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-blue-100' />
-              <button type='button' onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className='absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-700'>
-                {showPassword ? (
-                  <svg className='h-5 w-5' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' aria-hidden='true'><path d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z' /><circle cx='12' cy='12' r='3' /></svg>
-                ) : (
-                  <svg className='h-5 w-5' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' aria-hidden='true'><path d='M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a14.8 14.8 0 0 1-3 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 4-.8' /></svg>
-                )}
-              </button>
-            </span>
-          </label>
-          <button type='submit' className='min-h-11 w-full rounded-md bg-primary px-4 text-sm font-medium text-white transition hover:bg-blue-700'>Login</button>
-          {error && <p role='alert' className='text-sm text-red-600'>{error}</p>}
-        </form>
-        <div className='mt-5 rounded-md bg-blue-50 p-3 text-xs leading-5 text-slate-600'>
-          Demo login: <span className='font-medium'>doctor@gmail.com</span> / <span className='font-medium'>doctor</span>
-        </div>
-        <p className='mt-4 text-xs leading-5 text-amber-700'>Demo only: this login is checked in the browser and is not secure. Replace it with backend authentication before deployment.</p>
-        <Link to='/login' className='mt-6 inline-flex text-sm font-medium text-primary hover:underline'>← Back to patient login</Link>
-      </section>
-    </main>
-  )
-}
-
-const DoctorLayout = ({ doctor, onLogout }) => (
+const DoctorLayout = ({ doctor, onLogout, logoutError }) => (
   <div className='min-h-screen bg-[#f7f8fc] text-slate-700'>
     <header className='flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-7'>
       <Link to='/doctor/dashboard' className='flex items-center gap-2'>
@@ -99,6 +43,7 @@ const DoctorLayout = ({ doctor, onLogout }) => (
         <button type='button' onClick={onLogout} className='rounded-full bg-primary px-6 py-2 text-xs font-medium text-white transition hover:bg-blue-700'>Logout</button>
       </div>
     </header>
+    {logoutError && <p role='alert' className='bg-red-50 px-4 py-2 text-center text-xs text-red-700'>{logoutError}</p>}
     <div className='sm:flex'>
       <aside className='border-b border-slate-200 bg-white sm:min-h-[calc(100vh-4rem)] sm:w-56 sm:shrink-0 sm:border-b-0 sm:border-r'>
         <nav aria-label='Doctor navigation' className='flex gap-1 overflow-x-auto p-2 sm:flex-col sm:p-3'>
@@ -120,36 +65,30 @@ const DoctorLayout = ({ doctor, onLogout }) => (
         </Routes>
       </main>
     </div>
-    <p className='border-t border-slate-200 px-4 py-3 text-center text-[11px] text-slate-400 sm:ml-56'>Demo doctor portal · Data is stored only in this browser</p>
+    <p className='border-t border-slate-200 px-4 py-3 text-center text-[11px] text-slate-400 sm:ml-56'>Local prototype · Data is stored in this browser</p>
   </div>
 )
 
 const useDoctorAppointments = (doctorId) => {
-  const [allAppointments, setAllAppointments] = useState(getAllDemoAppointments)
+  const [appointments, setAppointments] = useState(() => (
+    getAllDemoAppointments().filter((appointment) => appointment.doctorId === doctorId)
+  ))
   const [patients, setPatients] = useState(getDemoPatients)
+  const refresh = useCallback(() => {
+    setAppointments(getAllDemoAppointments().filter((appointment) => appointment.doctorId === doctorId))
+    setPatients(getDemoPatients())
+  }, [doctorId])
 
   useEffect(() => {
-    const refreshAppointments = () => setAllAppointments(getAllDemoAppointments())
-    const refreshPatients = () => setPatients(getDemoPatients())
-    const refreshStorage = () => {
-      refreshAppointments()
-      refreshPatients()
-    }
-
-    window.addEventListener('healthhub:appointments-change', refreshAppointments)
-    window.addEventListener('healthhub:auth-change', refreshPatients)
-    window.addEventListener('storage', refreshStorage)
+    window.addEventListener(APPOINTMENTS_CHANGE_EVENT, refresh)
+    window.addEventListener('storage', refresh)
     return () => {
-      window.removeEventListener('healthhub:appointments-change', refreshAppointments)
-      window.removeEventListener('healthhub:auth-change', refreshPatients)
-      window.removeEventListener('storage', refreshStorage)
+      window.removeEventListener(APPOINTMENTS_CHANGE_EVENT, refresh)
+      window.removeEventListener('storage', refresh)
     }
-  }, [])
+  }, [refresh])
 
-  return {
-    appointments: allAppointments.filter((appointment) => appointment.doctorId === doctorId),
-    patients
-  }
+  return { appointments, patients, loading: false, error: '', refresh }
 }
 
 const PageTitle = ({ title, subtitle }) => (
@@ -173,7 +112,8 @@ const StatCard = ({ title, value, icon, detail }) => (
 )
 
 const getPatientName = (appointment, patients) => (
-  patients.find((patient) => patient.email === appointment.patientEmail)?.name
+  appointment.patientName
+  || patients.find((patient) => patient.email === appointment.patientEmail)?.name
   || appointment.patientEmail?.split('@')[0]
   || 'Patient'
 )
@@ -245,16 +185,17 @@ const DoctorAppointmentTable = ({ appointments, patients, onStatusChange }) => {
   )
 }
 
-const useUpdateAppointmentStatus = () => {
+const useUpdateAppointmentStatus = (refreshAppointments) => {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  const updateStatus = (appointment, status) => {
+  const updateStatus = async (appointment, status) => {
     setMessage('')
     setError('')
     try {
       updateAnyDemoAppointment(appointment.patientEmail, appointment.id, { status })
-      setMessage(`Appointment ${status}.`)
+      refreshAppointments()
+      setMessage(`Appointment ${status === 'confirmed' ? 'confirmed' : 'marked completed'} in this browser.`)
     } catch (updateError) {
       setError(updateError.message)
     }
@@ -264,8 +205,8 @@ const useUpdateAppointmentStatus = () => {
 }
 
 const DoctorDashboard = ({ doctor }) => {
-  const { appointments, patients } = useDoctorAppointments(doctor?._id)
-  const { message, error, updateStatus } = useUpdateAppointmentStatus()
+  const { appointments, patients, loading, error: loadError, refresh } = useDoctorAppointments(doctor?._id)
+  const { message, error, updateStatus } = useUpdateAppointmentStatus(refresh)
   const upcoming = appointments.filter((appointment) => appointment.date >= new Date().toISOString().slice(0, 10) && getAppointmentStatus(appointment) !== 'completed' && getAppointmentStatus(appointment) !== 'cancelled')
   const uniquePatients = new Set(appointments.map((appointment) => appointment.patientEmail)).size
   const earnings = appointments.reduce((total, appointment) => (
@@ -275,6 +216,8 @@ const DoctorDashboard = ({ doctor }) => {
   return (
     <section>
       <PageTitle title={`Welcome, ${doctor?.name || 'Doctor'}`} subtitle='Here is a summary of your practice.' />
+      {loadError && <p role='alert' className='mb-3 text-sm text-red-600'>{loadError}</p>}
+      {loading && <p className='mb-3 text-sm text-slate-500'>Loading appointments…</p>}
       <div className='flex flex-wrap gap-3'>
         <StatCard title='Total appointments' value={appointments.length} icon='calendar' />
         <StatCard title='Upcoming' value={upcoming.length} icon='dashboard' />
@@ -295,8 +238,8 @@ const DoctorDashboard = ({ doctor }) => {
 }
 
 const DoctorAppointments = ({ doctor }) => {
-  const { appointments, patients } = useDoctorAppointments(doctor?._id)
-  const { message, error, updateStatus } = useUpdateAppointmentStatus()
+  const { appointments, patients, loading, error: loadError, refresh } = useDoctorAppointments(doctor?._id)
+  const { message, error, updateStatus } = useUpdateAppointmentStatus(refresh)
   const [filter, setFilter] = useState('all')
   const visibleAppointments = appointments.filter((appointment) => (
     filter === 'all' || getAppointmentStatus(appointment) === filter
@@ -305,6 +248,8 @@ const DoctorAppointments = ({ doctor }) => {
   return (
     <section>
       <PageTitle title='My Appointments' subtitle={`${appointments.length} appointment${appointments.length === 1 ? '' : 's'} assigned to your account`} />
+      {loadError && <p role='alert' className='mb-3 text-sm text-red-600'>{loadError}</p>}
+      {loading && <p className='mb-3 text-sm text-slate-500'>Loading appointments…</p>}
       <div className='mb-4 flex flex-wrap gap-2' aria-label='Filter appointments'>
         {['all', 'pending', 'confirmed', 'completed'].map((status) => (
           <button key={status} type='button' onClick={() => setFilter(status)} aria-pressed={filter === status} className={`rounded-full border px-4 py-2 text-xs capitalize transition ${filter === status ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-primary'}`}>
@@ -323,7 +268,7 @@ const DoctorAppointments = ({ doctor }) => {
 
 const DoctorProfile = ({ doctor }) => (
   <section className='max-w-3xl'>
-    <PageTitle title='My Profile' subtitle='Your public doctor profile and demo account details.' />
+    <PageTitle title='My Profile' subtitle='Your public doctor profile and account details.' />
     {doctor ? (
       <article className='overflow-hidden rounded-md border border-slate-200 bg-white sm:flex'>
         <div className='flex min-h-64 items-end justify-center bg-[#e9edff] sm:w-64 sm:shrink-0'>
@@ -334,7 +279,7 @@ const DoctorProfile = ({ doctor }) => (
           <p className='mt-1 text-sm text-slate-600'>{doctor.degree} · {doctor.speciality}</p>
           <span className='mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700'>{doctor.experience} experience</span>
           <dl className='mt-6 space-y-4 text-sm'>
-            <div><dt className='text-xs text-slate-400'>Portal email</dt><dd className='mt-1 text-slate-700'>doctor@gmail.com</dd></div>
+            <div><dt className='text-xs text-slate-400'>Portal email</dt><dd className='mt-1 text-slate-700'>{doctor.email}</dd></div>
             <div><dt className='text-xs text-slate-400'>Appointment fee</dt><dd className='mt-1 text-slate-700'>${doctor.fees}</dd></div>
             <div><dt className='text-xs text-slate-400'>Address</dt><dd className='mt-1 text-slate-700'>{doctor.address?.line1}<br />{doctor.address?.line2}</dd></div>
             <div><dt className='text-xs text-slate-400'>About</dt><dd className='mt-1 leading-6 text-slate-600'>{doctor.about}</dd></div>
@@ -342,7 +287,7 @@ const DoctorProfile = ({ doctor }) => (
         </div>
       </article>
     ) : <p className='rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-600'>The linked doctor profile could not be found.</p>}
-    <p className='mt-4 text-xs leading-5 text-amber-700'>Profile editing and secure doctor accounts will be available after backend authentication is connected.</p>
+    <p className='mt-4 text-xs leading-5 text-slate-500'>Your administrator manages your account and public doctor profile.</p>
   </section>
 )
 
@@ -350,24 +295,30 @@ const DoctorPanel = () => {
   const [session, setSession] = useState(getCurrentDemoDoctor)
   const navigate = useNavigate()
   const location = useLocation()
-  const doctors = useDemoDoctors()
+  const { doctors } = useDemoDoctors()
   const doctor = doctors.find((item) => item._id === session?.doctorId)
+  const [logoutError, setLogoutError] = useState('')
 
   if (!session) {
-    return <DoctorLogin onLogin={() => { setSession(getCurrentDemoDoctor()); navigate('/doctor/dashboard', { replace: true }) }} />
+    return <Navigate to='/login' replace />
   }
 
   if (location.pathname === '/doctor/login') {
     return <Navigate to='/doctor/dashboard' replace />
   }
 
-  const handleLogout = () => {
-    logoutDemoDoctor()
-    setSession(null)
-    navigate('/doctor', { replace: true })
+  const handleLogout = async () => {
+    setLogoutError('')
+    try {
+      await logoutDemoDoctor()
+      setSession(null)
+      navigate('/doctor', { replace: true })
+    } catch (error) {
+      setLogoutError(error.message)
+    }
   }
 
-  return <DoctorLayout doctor={doctor} onLogout={handleLogout} />
+  return <DoctorLayout doctor={doctor} onLogout={handleLogout} logoutError={logoutError} />
 }
 
 export default DoctorPanel

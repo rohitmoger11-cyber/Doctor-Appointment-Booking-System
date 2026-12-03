@@ -7,13 +7,14 @@ import { useDemoDoctors } from '../context/demoDoctors'
 
 const Appointment = () => {
   const { docId } = useParams()
-  const doctors = useDemoDoctors()
+  const { doctors, error: doctorsError } = useDemoDoctors()
   const doctor = doctors.find((item) => item._id === docId)
   const relatedDoctors = doctors.filter((item) => item._id !== docId).slice(0, 5)
   const [selectedDay, setSelectedDay] = useState(0)
   const [selectedTime, setSelectedTime] = useState('9:00 am')
   const [bookingMessage, setBookingMessage] = useState('')
   const [bookedSlot, setBookedSlot] = useState('')
+  const [isBooking, setIsBooking] = useState(false)
 
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date()
@@ -27,12 +28,14 @@ const Appointment = () => {
   const currentSlotKey = `${doctor?._id}:${selectedDateKey}:${selectedTime}`
   const isCurrentSlotBooked = bookedSlot === currentSlotKey
 
-  const handleBooking = () => {
-    if (!getCurrentDemoUser()) {
+  const handleBooking = async () => {
+    const user = getCurrentDemoUser()
+    if (!user || user.role === 'doctor' || user.role === 'admin') {
       setBookingMessage('Please log in to complete your appointment booking.')
       return
     }
 
+    setIsBooking(true)
     try {
       createDemoAppointment({
         doctorId: doctor._id,
@@ -48,13 +51,16 @@ const Appointment = () => {
       setBookingMessage('Appointment booked successfully. You can view it later from My Appointments.')
     } catch (bookingError) {
       setBookingMessage(bookingError.message)
+    } finally {
+      setIsBooking(false)
     }
   }
 
   if (!doctor) {
     return (
       <main className='mx-auto max-w-5xl py-20 text-center'>
-        <h1 className='text-2xl font-semibold text-slate-800'>Doctor not found</h1>
+        <h1 className='text-2xl font-semibold text-slate-800'>{doctorsError ? 'Could not load this doctor' : 'Doctor not found'}</h1>
+        {doctorsError && <p role='alert' className='mt-3 text-sm text-red-600'>{doctorsError}</p>}
         <Link className='mt-5 inline-flex text-sm text-primary underline' to='/doctors'>Browse doctors</Link>
       </main>
     )
@@ -131,10 +137,10 @@ const Appointment = () => {
         <button
           type='button'
           onClick={handleBooking}
-          disabled={isCurrentSlotBooked}
+          disabled={isCurrentSlotBooked || isBooking}
           className='mt-6 min-h-12 w-full rounded-full bg-primary px-8 py-3 text-sm font-medium text-white shadow-md shadow-blue-200 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto sm:min-w-[280px]'
         >
-          {isCurrentSlotBooked ? 'Appointment booked' : 'Book an appointment'}
+          {isBooking ? 'Booking...' : isCurrentSlotBooked ? 'Appointment booked' : 'Book an appointment'}
         </button>
         {bookingMessage && <p className={`mt-3 text-sm ${bookingMessage.startsWith('Appointment booked') ? 'text-emerald-700' : 'text-slate-600'}`} role='status'>{bookingMessage} {!getCurrentDemoUser() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
       </section>

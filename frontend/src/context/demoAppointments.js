@@ -3,11 +3,17 @@ import { getCurrentDemoUser } from './demoAuth'
 export const APPOINTMENTS_CHANGE_EVENT = 'healthhub:appointments-change'
 
 const getStorageKey = (email) => `healthhub_demo_appointments:${email.toLowerCase()}`
+const presentationDemoBookingIds = new Set(['demo-booking-pending', 'demo-booking-confirmed'])
 
 const readAppointments = (email) => {
   try {
     const appointments = JSON.parse(localStorage.getItem(getStorageKey(email)) || '[]')
-    return Array.isArray(appointments) ? appointments : []
+    if (!Array.isArray(appointments)) return []
+    const savedAppointments = appointments.filter((appointment) => !presentationDemoBookingIds.has(appointment.id))
+    if (savedAppointments.length !== appointments.length) {
+      localStorage.setItem(getStorageKey(email), JSON.stringify(savedAppointments))
+    }
+    return savedAppointments
   } catch {
     return []
   }

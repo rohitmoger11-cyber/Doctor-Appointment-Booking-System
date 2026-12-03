@@ -4,7 +4,7 @@ import { useDemoDoctors } from '../context/demoDoctors'
 
 const Doctors = () => {
   const { speciality } = useParams()
-  const doctors = useDemoDoctors()
+  const { doctors, error } = useDemoDoctors()
   const filteredDoctors = speciality
     ? doctors.filter((doctor) => doctor.speciality.toLowerCase() === speciality.trim().toLowerCase())
     : doctors
@@ -39,6 +39,7 @@ const Doctors = () => {
           </nav>
         </aside>
 
+        {error && <p role='alert' className='text-xs text-amber-700'>{error} Showing the built-in doctor list.</p>}
         {filteredDoctors.length > 0 ? (
           <div className='grid grid-cols-2 content-start gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4'>
             {filteredDoctors.map((doctor) => (

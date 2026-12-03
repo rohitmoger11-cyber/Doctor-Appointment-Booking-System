@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { assets } from '../assets/assets'
 import { getCurrentDemoUser, updateDemoProfile } from '../context/demoAuth'
@@ -67,8 +67,8 @@ const MyProfile = () => {
       setError('Choose an image file to update your photo.')
       return
     }
-    if (file.size > 1024 * 1024) {
-      setError('Choose an image smaller than 1 MB.')
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Choose an image no larger than 2 MB.')
       return
     }
 

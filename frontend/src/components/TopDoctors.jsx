@@ -2,12 +2,13 @@ import { Link } from 'react-router-dom'
 import { useDemoDoctors } from '../context/demoDoctors'
 
 const TopDoctors = () => {
-  const doctors = useDemoDoctors()
+  const { doctors, error } = useDemoDoctors()
 
   return (
     <section id='doctors' className='mx-auto max-w-5xl text-center'>
       <h2 className='text-2xl font-semibold text-slate-800 sm:text-3xl'>Top Doctors to Book</h2>
       <p className='mx-auto mt-3 max-w-md text-xs leading-5 text-slate-500'>Simply browse through our extensive list of trusted doctors.</p>
+      {error && <p role='alert' className='mt-2 text-xs text-amber-700'>{error} Showing the built-in doctor list.</p>}
       <div className='mt-8 grid grid-cols-2 gap-3 text-left sm:grid-cols-3 sm:gap-4 lg:grid-cols-5'>
         {doctors.slice(0, 10).map((doctor) => (
           <Link to={`/appointment/${doctor._id}`} className='overflow-hidden rounded-md border border-blue-100 bg-white transition hover:-translate-y-1 hover:shadow-md' key={doctor._id}>

@@ -1,11 +1,12 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { createDemoAccount } from '../context/demoAuth'
+import { createDemoAccount, hasDemoAdminAccount } from '../context/demoAuth'
 
 const SignUp = () => {
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [role, setRole] = useState('patient')
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -14,8 +15,8 @@ const SignUp = () => {
 
     const formData = new FormData(event.currentTarget)
     try {
-      await createDemoAccount(formData.get('name'), formData.get('email'), formData.get('password'))
-      navigate('/', { replace: true })
+      const user = await createDemoAccount(formData.get('name'), formData.get('email'), formData.get('password'), { role })
+      navigate(user.role === 'admin' ? '/admin/dashboard' : '/', { replace: true })
     } catch (signupError) {
       setError(signupError.message)
     } finally {
@@ -30,6 +31,14 @@ const SignUp = () => {
           <h1 className='text-xl font-semibold text-slate-700'>Create Account</h1>
           <p className='mt-1.5 text-sm text-slate-600'>Please sign up to book appointment</p>
         </div>
+
+        <label className='mb-4 block text-sm font-medium text-slate-700' htmlFor='signup-role'>
+          Account type
+          <select id='signup-role' value={role} onChange={(event) => setRole(event.target.value)} className='mt-1.5 h-10 w-full rounded-sm border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none transition focus:border-primary focus:ring-2 focus:ring-blue-100'>
+            <option value='patient'>Patient</option>
+            {!hasDemoAdminAccount() && <option value='admin'>Set up local administrator</option>}
+          </select>
+        </label>
 
         <label className='mb-4 block text-sm font-medium text-slate-700' htmlFor='signup-name'>
           Full Name
@@ -49,6 +58,7 @@ const SignUp = () => {
         <button type='submit' disabled={isSubmitting} className='min-h-11 w-full rounded-sm bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-wait disabled:opacity-70'>
           {isSubmitting ? 'Creating account...' : 'Create account'}
         </button>
+        <p className='mt-3 text-xs leading-5 text-amber-700'>Local prototype only: accounts and data stay in this browser and are not secure or shared with other devices.</p>
         {error && <p className='mt-3 text-sm text-red-600' role='alert'>{error}</p>}
 
         <p className='mt-6 text-sm text-slate-600'>

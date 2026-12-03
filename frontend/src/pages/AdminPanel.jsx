@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { assets, specialityData } from '../assets/assets'
+import { AUTH_CHANGE_EVENT } from '../context/demoAuth'
 import { cancelAnyDemoAppointment, getAllDemoAppointments } from '../context/demoAppointments'
 import { getDemoPatients } from '../context/demoAuth'
-import { addDemoDoctor, removeDemoDoctor, useDemoDoctors } from '../context/demoDoctors'
-import { isDemoAdminAuthenticated, loginDemoAdmin, logoutDemoAdmin } from '../context/demoAdminAuth'
+import { createDemoDoctorAccount, removeDemoDoctor, useDemoDoctors } from '../context/demoDoctors'
+import { isDemoAdminAuthenticated, logoutDemoAdmin } from '../context/demoAdminAuth'
 
 const navigation = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -52,64 +53,7 @@ const patientName = (appointment, patients) => (
   || 'Patient'
 )
 
-const AdminLogin = ({ onLogin }) => {
-  const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    setError('')
-    setSubmitting(true)
-    const formData = new FormData(event.currentTarget)
-
-    try {
-      loginDemoAdmin(formData.get('email'), formData.get('password'))
-      onLogin()
-    } catch (loginError) {
-      setError(loginError.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <main className='flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10'>
-      <section className='w-full max-w-md rounded-xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9'>
-        <Link to='/' className='inline-flex items-center gap-2'>
-          <img className='w-36' src={assets.logo} alt='HealthHub' />
-          <span className='rounded-full border border-slate-300 px-2 py-0.5 text-[10px] text-slate-600'>Admin</span>
-        </Link>
-        <h1 className='mt-8 text-2xl font-semibold text-slate-800'>Admin login</h1>
-        <p className='mt-2 text-sm text-slate-500'>Sign in to manage doctors and appointments.</p>
-
-        <form className='mt-7 space-y-4' onSubmit={handleSubmit}>
-          <label className='block text-sm font-medium text-slate-700' htmlFor='admin-email'>
-            Email
-            <input id='admin-email' name='email' type='email' autoComplete='username' required className='mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-blue-100' />
-          </label>
-          <label className='block text-sm font-medium text-slate-700' htmlFor='admin-password'>
-            Password
-            <input id='admin-password' name='password' type='password' autoComplete='current-password' required className='mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-blue-100' />
-          </label>
-          <button type='submit' disabled={submitting} className='min-h-11 w-full rounded-md bg-primary px-4 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-60'>
-            {submitting ? 'Signing in…' : 'Login'}
-          </button>
-          {error && <p className='text-sm text-red-600' role='alert'>{error}</p>}
-        </form>
-
-        <div className='mt-5 rounded-md bg-blue-50 p-3 text-xs leading-5 text-slate-600'>
-          Demo login: <span className='font-medium'>admin@gmail.com</span> / <span className='font-medium'>admin</span>
-        </div>
-        <p className='mt-4 text-xs leading-5 text-amber-700'>
-          Demo only: this login is checked in the browser and is not secure. Replace it with backend authentication before deployment.
-        </p>
-        <Link to='/' className='mt-6 inline-flex text-sm font-medium text-primary hover:underline'>← Back to HealthHub</Link>
-      </section>
-    </main>
-  )
-}
-
-const AdminLayout = ({ onLogout }) => (
+const AdminLayout = ({ onLogout, logoutError }) => (
   <div className='min-h-screen bg-[#f7f8fc] text-slate-700'>
     <header className='flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-7'>
       <Link to='/admin/dashboard' className='flex items-center gap-2'>
@@ -120,7 +64,7 @@ const AdminLayout = ({ onLogout }) => (
         Logout
       </button>
     </header>
-
+    {logoutError && <p role='alert' className='bg-red-50 px-4 py-2 text-center text-xs text-red-700'>{logoutError}</p>}
     <div className='sm:flex'>
       <aside className='border-b border-slate-200 bg-white sm:min-h-[calc(100vh-4rem)] sm:w-56 sm:shrink-0 sm:border-b-0 sm:border-r'>
         <nav aria-label='Admin navigation' className='flex gap-1 overflow-x-auto p-2 sm:flex-col sm:gap-1 sm:p-3'>
@@ -148,34 +92,33 @@ const AdminLayout = ({ onLogout }) => (
         </Routes>
       </main>
     </div>
-    <p className='border-t border-slate-200 px-4 py-3 text-center text-[11px] text-slate-400 sm:ml-56'>
-      Demo admin panel · Data is stored only in this browser
-    </p>
+    <p className='border-t border-slate-200 px-4 py-3 text-center text-[11px] text-slate-400 sm:ml-56'>Local prototype · Data is stored in this browser</p>
   </div>
 )
 
 const useAdminData = () => {
   const [appointments, setAppointments] = useState(getAllDemoAppointments)
   const [patients, setPatients] = useState(getDemoPatients)
+  const refreshAppointments = useCallback(() => setAppointments(getAllDemoAppointments()), [])
+  const refreshPatients = useCallback(() => setPatients(getDemoPatients()), [])
 
   useEffect(() => {
-    const refreshAppointments = () => setAppointments(getAllDemoAppointments())
-    const refreshPatients = () => setPatients(getDemoPatients())
     const refreshStorage = () => {
       refreshAppointments()
       refreshPatients()
     }
+
     window.addEventListener('healthhub:appointments-change', refreshAppointments)
-    window.addEventListener('healthhub:auth-change', refreshPatients)
+    window.addEventListener(AUTH_CHANGE_EVENT, refreshPatients)
     window.addEventListener('storage', refreshStorage)
     return () => {
       window.removeEventListener('healthhub:appointments-change', refreshAppointments)
-      window.removeEventListener('healthhub:auth-change', refreshPatients)
+      window.removeEventListener(AUTH_CHANGE_EVENT, refreshPatients)
       window.removeEventListener('storage', refreshStorage)
     }
-  }, [])
+  }, [refreshAppointments, refreshPatients])
 
-  return { appointments, patients, setAppointments }
+  return { appointments, patients }
 }
 
 const StatCard = ({ label, value, icon }) => (
@@ -205,7 +148,7 @@ const AppointmentRows = ({ appointments, patients, onCancel, compact = false }) 
             <img className='h-9 w-9 rounded-full bg-blue-50 object-cover' src={patients.find((patient) => patient.email === appointment.patientEmail)?.photo || assets.profile_pic} alt='' />
             <div className='min-w-0 flex-1'>
               <p className='truncate text-xs font-medium text-slate-700'>{patientName(appointment, patients)}</p>
-              <p className='text-[11px] text-slate-500'>Booking on {formatDateTime(appointment.date, appointment.time)}</p>
+              <p className='text-[11px] text-slate-500'>Booking on {formatDateTime(appointment.date, appointment.time)} · {appointment.status || 'pending'}</p>
             </div>
             <button type='button' onClick={() => onCancel(appointment)} aria-label={`Cancel appointment for ${patientName(appointment, patients)}`} className='flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-50 text-sm text-red-400 hover:bg-red-100'>×</button>
           </li>
@@ -243,7 +186,7 @@ const AppointmentRows = ({ appointments, patients, onCancel, compact = false }) 
                 </td>
                 <td className='px-4 py-3'>{appointment.speciality || '—'}</td>
                 <td className='px-4 py-3'>{calculateAge(patient?.birthday)}</td>
-                <td className='whitespace-nowrap px-4 py-3'>{formatDateTime(appointment.date, appointment.time)}</td>
+                <td className='whitespace-nowrap px-4 py-3'>{formatDateTime(appointment.date, appointment.time)}<br /><span className='capitalize text-slate-400'>{appointment.status || 'pending'}</span></td>
                 <td className='px-4 py-3'>
                   <div className='flex items-center gap-2 whitespace-nowrap'>
                     <img className='h-7 w-7 rounded-full bg-blue-50 object-cover' src={appointment.doctorImage || assets.profile_pic} alt='' />
@@ -264,15 +207,14 @@ const AppointmentRows = ({ appointments, patients, onCancel, compact = false }) 
 }
 
 const AdminDashboard = () => {
-  const doctorList = useDemoDoctors()
-  const { appointments, patients, setAppointments } = useAdminData()
+  const { doctors: doctorList } = useDemoDoctors()
+  const { appointments, patients } = useAdminData()
   const [error, setError] = useState('')
 
-  const cancelAppointment = (appointment) => {
+  const cancelAppointment = async (appointment) => {
     setError('')
     try {
       cancelAnyDemoAppointment(appointment.patientEmail, appointment.id)
-      setAppointments(getAllDemoAppointments())
     } catch (cancelError) {
       setError(cancelError.message)
     }
@@ -299,16 +241,15 @@ const AdminDashboard = () => {
 }
 
 const AdminAppointments = () => {
-  const { appointments, patients, setAppointments } = useAdminData()
+  const { appointments, patients } = useAdminData()
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
 
-  const cancelAppointment = (appointment) => {
+  const cancelAppointment = async (appointment) => {
     setStatus('')
     setError('')
     try {
       cancelAnyDemoAppointment(appointment.patientEmail, appointment.id)
-      setAppointments(getAllDemoAppointments())
       setStatus('Appointment cancelled.')
     } catch (cancelError) {
       setError(cancelError.message)
@@ -346,8 +287,8 @@ const AddDoctor = () => {
     const file = event.target.files?.[0]
     if (!file) return
     setError('')
-    if (!file.type.startsWith('image/')) {
-      setError('Choose an image file for the doctor picture.')
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setError('Choose a PNG, JPG, or WebP image for the doctor picture.')
       return
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -361,15 +302,16 @@ const AddDoctor = () => {
     reader.readAsDataURL(file)
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     setSubmitting(true)
     setError('')
     setStatus('')
-    const formData = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const formData = new FormData(form)
 
     try {
-      addDemoDoctor({
+      const doctorInput = {
         name: `Dr. ${String(formData.get('name')).trim()}`,
         email: String(formData.get('email')).trim(),
         image: image || assets.profile_pic,
@@ -382,10 +324,11 @@ const AddDoctor = () => {
           line1: String(formData.get('address1')).trim(),
           line2: String(formData.get('address2')).trim()
         }
-      })
-      event.currentTarget.reset()
+      }
+      const doctor = await createDemoDoctorAccount(doctorInput, String(formData.get('password') || ''))
+      form.reset()
       setImage('')
-      setStatus('Doctor added to the demo directory.')
+      setStatus(`${doctor.name} added. The doctor can sign in to this browser using the temporary password.`)
     } catch (saveError) {
       setError(saveError.message || 'The doctor could not be saved in this browser.')
     } finally {
@@ -403,7 +346,7 @@ const AddDoctor = () => {
           </label>
           <div>
             <label htmlFor='doctor-image' className='cursor-pointer text-xs font-medium text-slate-600'>Upload doctor picture</label>
-            <p className='mt-1 text-[11px] text-slate-400'>PNG or JPG, up to 2 MB</p>
+            <p className='mt-1 text-[11px] text-slate-400'>PNG, JPG, or WebP, up to 2 MB</p>
             <input id='doctor-image' type='file' accept='image/*' onChange={handleImageChange} className='sr-only' />
           </div>
         </div>
@@ -419,6 +362,9 @@ const AddDoctor = () => {
           </FormField>
           <FormField label='Doctor email' htmlFor='doctor-email'>
             <input id='doctor-email' name='email' type='email' required placeholder='Email' className={inputClass} />
+          </FormField>
+          <FormField label='Temporary password' htmlFor='doctor-password'>
+            <input id='doctor-password' name='password' type='password' autoComplete='new-password' required minLength={8} maxLength={72} placeholder='At least 8 characters' className={inputClass} />
           </FormField>
           <FormField label='Education' htmlFor='doctor-degree'>
             <input id='doctor-degree' name='degree' required placeholder='e.g. MBBS, MD' className={inputClass} />
@@ -441,7 +387,7 @@ const AddDoctor = () => {
         <FormField label='About doctor' htmlFor='doctor-about' className='mt-4'>
           <textarea id='doctor-about' name='about' required rows={4} maxLength={1000} placeholder='Write about the doctor' className='mt-1.5 w-full resize-y rounded-sm border border-slate-300 p-3 text-xs font-normal text-slate-700 outline-none focus:border-primary focus:ring-2 focus:ring-blue-100' />
         </FormField>
-        <p className='mt-3 text-[11px] leading-5 text-amber-700'>Demo mode: doctor details are saved in this browser only. Account passwords are not collected or stored.</p>
+        <p className='mt-3 text-[11px] leading-5 text-amber-700'>This local prototype stores doctor accounts in this browser only. Do not use real patient information or passwords.</p>
         <button type='submit' disabled={submitting} className='mt-5 min-h-10 rounded-full bg-primary px-7 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-60'>
           {submitting ? 'Adding…' : 'Add doctor'}
         </button>
@@ -453,16 +399,16 @@ const AddDoctor = () => {
 }
 
 const AdminDoctors = () => {
-  const doctorList = useDemoDoctors()
+  const { doctors: doctorList } = useDemoDoctors()
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
 
-  const handleRemove = (doctor) => {
+  const handleRemove = async (doctor) => {
     setError('')
     setStatus('')
     try {
       removeDemoDoctor(doctor._id)
-      setStatus(`${doctor.name} removed from the demo directory.`)
+      setStatus(`${doctor.name} removed from the active doctor directory.`)
     } catch (removeError) {
       setError(removeError.message)
     }
@@ -501,10 +447,11 @@ const AdminPatients = () => {
 
   useEffect(() => {
     const refresh = () => setPatients(getDemoPatients())
-    window.addEventListener('healthhub:auth-change', refresh)
+
+    window.addEventListener(AUTH_CHANGE_EVENT, refresh)
     window.addEventListener('storage', refresh)
     return () => {
-      window.removeEventListener('healthhub:auth-change', refresh)
+      window.removeEventListener(AUTH_CHANGE_EVENT, refresh)
       window.removeEventListener('storage', refresh)
     }
   }, [])
@@ -548,24 +495,30 @@ const AdminPatients = () => {
 
 const AdminPanel = () => {
   const [authenticated, setAuthenticated] = useState(isDemoAdminAuthenticated)
+  const [logoutError, setLogoutError] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
 
   if (!authenticated) {
-    return <AdminLogin onLogin={() => { setAuthenticated(true); navigate('/admin/dashboard', { replace: true }) }} />
+    return <Navigate to='/login' replace />
   }
 
   if (location.pathname === '/admin/login') {
     return <Navigate to='/admin/dashboard' replace />
   }
 
-  const handleLogout = () => {
-    logoutDemoAdmin()
-    setAuthenticated(false)
-    navigate('/admin', { replace: true })
+  const handleLogout = async () => {
+    setLogoutError('')
+    try {
+      await logoutDemoAdmin()
+      setAuthenticated(false)
+      navigate('/admin', { replace: true })
+    } catch (error) {
+      setLogoutError(error.message)
+    }
   }
 
-  return <AdminLayout onLogout={handleLogout} />
+  return <AdminLayout onLogout={handleLogout} logoutError={logoutError} />
 }
 
 export default AdminPanel

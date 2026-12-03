@@ -2,15 +2,17 @@
 
 A modern and user-friendly web application for booking and managing doctor appointments.
 
-This project is currently under development, with the frontend being developed first. The planned system will provide separate functionalities for patients, doctors, and administrators to simplify the appointment booking and management process.
+The application currently runs as a browser-local React prototype while the backend is rebuilt from scratch.
 
 ---
 
 ## 🚧 Project Status
 
-**Current Status: Frontend Development**
+**Current Status: Browser-local frontend prototype; backend removed**
 
-The frontend interface is currently being developed using React.js. Backend services, database integration, authentication, appointment management, and payment functionality will be implemented in the upcoming development phases.
+The frontend does not require a backend server. Accounts, doctor changes, profiles, and appointments are stored in the current browser using local storage. This mode is for UI development and demonstrations only; it is not secure, data is not shared across browsers/devices, and no real email or payment is processed.
+
+On a fresh browser, use **Create account** and choose **Set up local administrator** to create the first admin login. Patient accounts can be created afterward. Admins can add doctors and set their local login passwords. All roles use the shared login page.
 
 ---
 
@@ -51,7 +53,7 @@ The system will also provide dedicated functionalities for doctors and administr
 
 ### 🛠️ Admin
 
-- Admin authentication
+- Local prototype admin login
 - Manage patients
 - Manage doctors
 - Approve doctor registrations
@@ -62,24 +64,21 @@ The system will also provide dedicated functionalities for doctors and administr
 
 ---
 
-## 🖥️ Current Frontend Features
-
-The current development phase focuses on building the user interface and frontend structure.
-
-Planned frontend screens include:
+## 🖥️ Frontend Features
 
 - 🏠 Home Page
-- 👤 Login Page
-- 📝 Registration Page
+- 👤 Browser-local patient and administrator accounts
+- 📝 Admin-created browser-local doctor accounts
 - 👨‍⚕️ Doctors Listing
 - 🔎 Doctor Search
 - 🩺 Doctor Profile
-- 📅 Appointment Booking
-- 📋 My Appointments
+- 📅 Browser-local appointment booking
+- 📋 Patient appointments and doctor appointment management
+- ✉️ Email delivery is not enabled in local prototype mode
 - 👤 User Profile
 - 👨‍⚕️ Doctor Dashboard
 - 🛠️ Admin Dashboard
-- 💳 Payment Page
+- 💳 Payment UI (payments are not connected)
 
 ---
 
@@ -95,26 +94,17 @@ Planned frontend screens include:
 - React Router
 - Axios
 
-### Planned Backend
+### Backend
 
 - Node.js
 - Express.js
-- REST APIs
+- MongoDB and Mongoose
+- REST APIs with role-based authorization
 
-### Planned Database
+### Authentication
 
-- MongoDB
-- Mongoose
-
-### Planned Authentication
-
-- JWT Authentication
-- Bcrypt Password Hashing
-- Role-Based Access Control
-
-### Planned Payment
-
-- Online Payment Gateway
+- Browser-local password hashing for demonstration only
+- Role-based UI routing; not a security boundary
 
 ---
 

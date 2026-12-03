@@ -5,7 +5,12 @@ export const AUTH_CHANGE_EVENT = 'healthhub:auth-change'
 const readUsers = () => {
   try {
     const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]')
-    return Array.isArray(users) ? users : []
+    if (!Array.isArray(users)) return []
+    const savedUsers = users.filter((user) => user.authSource !== 'demo')
+    if (savedUsers.length !== users.length) {
+      localStorage.setItem(USERS_KEY, JSON.stringify(savedUsers))
+    }
+    return savedUsers
   } catch {
     return []
   }
@@ -26,34 +31,72 @@ const hashPassword = async (password, salt) => {
 }
 
 const saveSession = (user) => {
-  const { salt, passwordHash, ...sessionUser } = user
+  const sessionUser = { ...user }
+  delete sessionUser.salt
+  delete sessionUser.passwordHash
+  delete sessionUser.authSource
   localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser))
+  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
+  return sessionUser
+}
+
+export const clearDemoSession = () => {
+  localStorage.removeItem(SESSION_KEY)
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
 }
 
 export const getCurrentDemoUser = () => {
   try {
     const user = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')
+    if (user?.authSource === 'demo' || user?.authSource === 'backend') {
+      localStorage.removeItem(SESSION_KEY)
+      return null
+    }
     return user && typeof user.email === 'string' ? user : null
   } catch {
     return null
   }
 }
 
-export const getDemoPatients = () => readUsers().map(({ name, email, phone, address, birthday, gender, photo }) => ({
-  name,
-  email,
-  phone: phone || '',
-  address: address || '',
-  birthday: birthday || '',
-  gender: gender || '',
-  photo: photo || ''
-}))
+export const getDemoPatients = () => {
+  const allPatients = readUsers().filter((patient) => !patient.role || patient.role === 'patient')
+  return [...new Map(allPatients.map((patient) => [patient.email, {
+    name: patient.name,
+    email: patient.email,
+    phone: patient.phone || '',
+    address: patient.address || '',
+    birthday: patient.birthday || '',
+    gender: patient.gender || '',
+    photo: patient.photo || ''
+  }])).values()]
+}
 
-export const createDemoAccount = async (name, email, password) => {
+export const hasDemoAdminAccount = () => readUsers().some((user) => user.role === 'admin')
+
+export const removeDemoDoctorAccount = (email, doctorId) => {
+  const normalizedEmail = email.trim().toLowerCase()
+  const users = readUsers()
+  const nextUsers = users.filter((user) => !(
+    user.email === normalizedEmail && user.role === 'doctor' && user.doctorId === doctorId
+  ))
+  localStorage.setItem(USERS_KEY, JSON.stringify(nextUsers))
+
+  if (getCurrentDemoUser()?.email === normalizedEmail) clearDemoSession()
+}
+
+export const createDemoAccount = async (name, email, password, { role = 'patient', doctorId, signIn = true } = {}) => {
   const normalizedEmail = email.trim().toLowerCase()
   const users = readUsers()
 
+  if (!['patient', 'doctor', 'admin'].includes(role)) {
+    throw new Error('Choose a valid account type.')
+  }
+  if (role === 'admin' && hasDemoAdminAccount()) {
+    throw new Error('A local administrator account has already been created.')
+  }
+  if (role === 'doctor' && !doctorId) {
+    throw new Error('A doctor profile is required for this account.')
+  }
   if (users.some((user) => user.email === normalizedEmail)) {
     throw new Error('An account with this email already exists. Please log in instead.')
   }
@@ -62,25 +105,28 @@ export const createDemoAccount = async (name, email, password) => {
   const user = {
     name: name.trim(),
     email: normalizedEmail,
+    role,
+    ...(doctorId ? { doctorId } : {}),
     salt,
     passwordHash: await hashPassword(password, salt)
   }
 
   localStorage.setItem(USERS_KEY, JSON.stringify([...users, user]))
-  saveSession(user)
-  return { name: user.name, email: user.email }
+  if (signIn) saveSession(user)
+  return { name: user.name, email: user.email, role: user.role, doctorId: user.doctorId }
 }
 
 export const loginDemoAccount = async (email, password) => {
   const normalizedEmail = email.trim().toLowerCase()
-  const user = readUsers().find((account) => account.email === normalizedEmail)
+  const user = readUsers().find((account) => (
+    account.email === normalizedEmail && account.salt && account.passwordHash
+  ))
 
   if (!user || await hashPassword(password, user.salt) !== user.passwordHash) {
     throw new Error('Email or password is incorrect.')
   }
 
-  saveSession(user)
-  return { name: user.name, email: user.email }
+  return saveSession(user)
 }
 
 export const updateDemoProfile = (updates) => {
@@ -98,7 +144,6 @@ export const updateDemoProfile = (updates) => {
   return getCurrentDemoUser()
 }
 
-export const logoutDemoAccount = () => {
-  localStorage.removeItem(SESSION_KEY)
-  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
+export const logoutDemoAccount = async () => {
+  clearDemoSession()
 }

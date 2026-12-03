@@ -13,8 +13,7 @@ import DoctorPanel from './pages/DoctorPanel'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 
-const PublicApp = () => {
-  return (
+const PublicApp = () => (
     <div className="mx-4 sm:mx-[10%]">
       <Navbar />
       <Routes>
@@ -31,8 +30,7 @@ const PublicApp = () => {
       </Routes>
       <Footer />
     </div>
-  )
-}
+)
 
 const App = () => (
   <Routes>
