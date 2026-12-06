@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Home from './pages/Home'
 import Doctors from './pages/Doctors'
 import Login from './pages/Login'
@@ -8,8 +8,6 @@ import Contact from './pages/Contact'
 import MyProfile from './pages/MyProfile'
 import MyAppointments from './pages/MyAppointments'
 import Appointment from './pages/Appointment'
-import AdminPanel from './pages/AdminPanel'
-import DoctorPanel from './pages/DoctorPanel'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 
@@ -34,8 +32,8 @@ const PublicApp = () => (
 
 const App = () => (
   <Routes>
-    <Route path='/admin/*' element={<AdminPanel />} />
-    <Route path='/doctor/*' element={<DoctorPanel />} />
+    <Route path='/admin/*' element={<Navigate to='/' replace />} />
+    <Route path='/doctor/*' element={<Navigate to='/' replace />} />
     <Route path='/*' element={<PublicApp />} />
   </Routes>
 )

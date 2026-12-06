@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { loginDemoAccount } from '../context/demoAuth'
+import { loginPatientAccount } from '../context/demoAuth'
 
 const Login = () => {
   const navigate = useNavigate()
@@ -14,13 +14,8 @@ const Login = () => {
 
     const formData = new FormData(event.currentTarget)
     try {
-      const user = await loginDemoAccount(formData.get('email'), formData.get('password'))
-      const destinations = {
-        admin: '/admin/dashboard',
-        doctor: '/doctor/dashboard',
-        patient: '/'
-      }
-      navigate(destinations[user.role] || '/', { replace: true })
+      await loginPatientAccount(formData.get('email'), formData.get('password'))
+      navigate('/', { replace: true })
     } catch (loginError) {
       setError(loginError.message)
     } finally {
@@ -33,7 +28,7 @@ const Login = () => {
       <form onSubmit={handleSubmit} className='h-fit w-full max-w-[400px] rounded-lg border border-slate-200 bg-white px-7 py-8 shadow-[0_12px_30px_rgba(37,99,235,0.07)] sm:px-9'>
         <div className='mb-6'>
           <h1 className='text-xl font-semibold text-slate-700'>Login</h1>
-          <p className='mt-1.5 text-sm text-slate-600'>Sign in to your patient, doctor, or admin account.</p>
+          <p className='mt-1.5 text-sm text-slate-600'>Please login to book appointment</p>
         </div>
 
         <label className='mb-4 block text-sm font-medium text-slate-700' htmlFor='login-email'>
@@ -52,7 +47,7 @@ const Login = () => {
         {error && <p className='mt-3 text-sm text-red-600' role='alert'>{error}</p>}
 
         <p className='mt-6 text-sm text-slate-600'>
-          Need a patient account? <Link className='font-medium text-primary hover:underline' to='/signup'>Sign up here</Link>
+          Already have an account? <Link className='font-medium text-primary hover:underline' to='/signup'>Sign up here</Link>
         </p>
       </form>
     </main>

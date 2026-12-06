@@ -1,19 +1,23 @@
 import validator from "validator"
 import bcrypt from "bcrypt" 
-import { v2 as cloudinary} from "cloudinary"
+import { randomUUID } from "node:crypto"
+import { unlink, writeFile } from "node:fs/promises"
+import path from "node:path"
 import Doctor from "../models/doctorModel.js"
 import jwt from 'jsonwebtoken'
+import { imageExtensions, uploadsDirectory } from "../middlewares/multer.js"
 
 
 //api for adding doctor
 const addDoctor = async (req,res) => {
+    let imagePath
     try{
 
         const {name, email, password, speciality, degree, experience,about, fees, address} = req.body;
         const image = req.file;
 
         // checking for all data to add doctor
-        if(!name || !email || !password || !speciality || !degree || !experience || !about || !fees || !address){
+        if(!name || !email || !password || !speciality || !degree || !experience || !about || !fees || !address || !image){
             return res.json({success:false, message:"Missing Details"})
         }
 
@@ -31,9 +35,10 @@ const addDoctor = async (req,res) => {
         const salt= await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        //upload image to cloudinary
-        const imageUpload = await cloudinary.uploader.upload(imageFile.path, {resource_type:"image"});
-        const imageUrl = imageUpload.secure_url;
+        const imageFilename = `${randomUUID()}${imageExtensions[image.mimetype]}`
+        imagePath = path.join(uploadsDirectory, imageFilename)
+        await writeFile(imagePath, image.buffer, { flag: 'wx' })
+        const imageUrl = `${req.protocol}://${req.get('host')}/uploads/${imageFilename}`
 
         const doctorData = {
             name,
@@ -54,6 +59,15 @@ const addDoctor = async (req,res) => {
 
         res.json({success:true, message:"Doctor added successfully"})
     }catch(error){   
+        if (imagePath) {
+            try {
+                await unlink(imagePath)
+            } catch (cleanupError) {
+                if (cleanupError.code !== 'ENOENT') {
+                    console.error('Failed to remove an unclaimed doctor image:', cleanupError)
+                }
+            }
+        }
         console.log(error)
         res.json({success:false, message:error.message})     
     }
@@ -76,4 +90,16 @@ const loginAdmin = async (req,res) => {
     }
 }
 
-export {addDoctor, loginAdmin}
+// API to get all doctors for admin dashboard
+const allDoctors = async (req, res) => {
+    try {
+
+        const doctors = await Doctor.find().select('-password'); // Exclude password field
+        res.json({ success: true, doctors });
+
+    }catch(error){
+        console.log(error)
+        res.json({success:false, message:error.message})
+    }
+}
+export {addDoctor, loginAdmin, allDoctors}

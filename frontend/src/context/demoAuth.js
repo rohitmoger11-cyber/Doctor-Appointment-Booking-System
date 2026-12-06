@@ -129,6 +129,19 @@ export const loginDemoAccount = async (email, password) => {
   return saveSession(user)
 }
 
+export const loginPatientAccount = async (email, password) => {
+  const normalizedEmail = email.trim().toLowerCase()
+  const user = readUsers().find((account) => (
+    account.email === normalizedEmail && account.role === 'patient' && account.salt && account.passwordHash
+  ))
+
+  if (!user || await hashPassword(password, user.salt) !== user.passwordHash) {
+    throw new Error('Email or password is incorrect for a patient account.')
+  }
+
+  return saveSession(user)
+}
+
 export const updateDemoProfile = (updates) => {
   const currentUser = getCurrentDemoUser()
   if (!currentUser) throw new Error('Please log in to edit your profile.')
