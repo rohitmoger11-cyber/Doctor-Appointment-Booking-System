@@ -3,6 +3,7 @@ import cors from 'cors';
 import 'dotenv/config';
 import connectDB from './configs/mongodb.js';
 import adminRouter from './routes/adminRoute.js';
+import doctorRouter from './routes/doctorRoute.js';
 import { uploadsDirectory } from './middlewares/multer.js';
 
 
@@ -18,6 +19,7 @@ app.use('/uploads', express.static(uploadsDirectory));
 
 // api endpoints
 app.use('/api/admin', adminRouter);
+app.use('/api/doctor', doctorRouter);
 
 app.get('/', (req, res) => {
     res.send('API WORKS');

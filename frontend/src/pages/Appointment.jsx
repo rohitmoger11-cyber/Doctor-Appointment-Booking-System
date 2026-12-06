@@ -3,11 +3,11 @@ import { Link, useParams } from 'react-router-dom'
 import { assets } from '../assets/assets'
 import { getCurrentDemoUser } from '../context/demoAuth'
 import { createDemoAppointment } from '../context/demoAppointments'
-import { useDemoDoctors } from '../context/demoDoctors'
+import { useDoctors } from '../context/useDoctors'
 
 const Appointment = () => {
   const { docId } = useParams()
-  const { doctors, error: doctorsError } = useDemoDoctors()
+  const { doctors, isLoading, error: doctorsError } = useDoctors()
   const doctor = doctors.find((item) => item._id === docId)
   const relatedDoctors = doctors.filter((item) => item._id !== docId).slice(0, 5)
   const [selectedDay, setSelectedDay] = useState(0)
@@ -56,6 +56,14 @@ const Appointment = () => {
     }
   }
 
+  if (isLoading) {
+    return (
+      <main className='mx-auto max-w-5xl py-20 text-center'>
+        <p className='text-sm text-slate-500' role='status'>Loading doctor details...</p>
+      </main>
+    )
+  }
+
   if (!doctor) {
     return (
       <main className='mx-auto max-w-5xl py-20 text-center'>
@@ -88,6 +96,9 @@ const Appointment = () => {
             <img className='h-4 w-4' src={assets.info_icon} alt='' />
           </h2>
           <p className='mt-2 max-w-4xl text-sm leading-6 text-slate-600'>{doctor.about}</p>
+          <p className={`mt-3 text-sm font-medium ${doctor.available ? 'text-emerald-600' : 'text-red-600'}`}>
+            {doctor.available ? 'Available for appointments' : 'Not currently accepting appointments'}
+          </p>
           <p className='mt-5 text-base text-slate-600'>Appointment fee: <span className='font-semibold text-slate-800'>${doctor.fees}</span></p>
         </div>
       </section>
@@ -137,10 +148,10 @@ const Appointment = () => {
         <button
           type='button'
           onClick={handleBooking}
-          disabled={isCurrentSlotBooked || isBooking}
+          disabled={isCurrentSlotBooked || isBooking || !doctor.available}
           className='mt-6 min-h-12 w-full rounded-full bg-primary px-8 py-3 text-sm font-medium text-white shadow-md shadow-blue-200 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto sm:min-w-[280px]'
         >
-          {isBooking ? 'Booking...' : isCurrentSlotBooked ? 'Appointment booked' : 'Book an appointment'}
+          {isBooking ? 'Booking...' : isCurrentSlotBooked ? 'Appointment booked' : doctor.available ? 'Book an appointment' : 'Unavailable'}
         </button>
         {bookingMessage && <p className={`mt-3 text-sm ${bookingMessage.startsWith('Appointment booked') ? 'text-emerald-700' : 'text-slate-600'}`} role='status'>{bookingMessage} {!getCurrentDemoUser() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
       </section>
@@ -155,7 +166,7 @@ const Appointment = () => {
                 <img className='h-full w-full object-contain' src={relatedDoctor.image} alt={relatedDoctor.name} />
               </div>
               <div className='p-3'>
-                <p className='flex items-center gap-1 text-[10px] text-emerald-500'><span className='h-1.5 w-1.5 rounded-full bg-emerald-500' /> Available</p>
+                <p className={`flex items-center gap-1 text-[10px] ${relatedDoctor.available ? 'text-emerald-500' : 'text-slate-400'}`}><span className={`h-1.5 w-1.5 rounded-full ${relatedDoctor.available ? 'bg-emerald-500' : 'bg-slate-400'}`} /> {relatedDoctor.available ? 'Available' : 'Unavailable'}</p>
                 <h3 className='mt-1 truncate text-xs font-medium text-slate-800'>{relatedDoctor.name}</h3>
                 <p className='text-[10px] text-slate-500'>{relatedDoctor.speciality}</p>
               </div>

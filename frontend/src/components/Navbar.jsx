@@ -43,7 +43,7 @@ const Navbar = () => {
                 <li className='py-1'>HOME</li>
                 <hr className='border-none outline-none h-0.5 bg-primary w-3/5 m-auto hidden'/>
             </NavLink>
-            <NavLink to="/appointment/doc1">
+            <NavLink to="/doctors">
                 <li className='py-1'>ALL DOCTORS</li>
                 <hr className='border-none outline-none h-0.5 bg-primary w-3/5 m-auto hidden'/>
             </NavLink>
@@ -88,7 +88,7 @@ const Navbar = () => {
         </div>
         {showNavMenu && <div className='absolute right-0 top-full z-50 mt-2 flex w-48 flex-col gap-1 rounded-lg bg-white p-2 text-sm shadow-lg ring-1 ring-slate-100 md:hidden'>
             <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/' onClick={() => setShowNavMenu(false)}>Home</NavLink>
-            <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/appointment/doc1' onClick={() => setShowNavMenu(false)}>All doctors</NavLink>
+            <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/doctors' onClick={() => setShowNavMenu(false)}>All doctors</NavLink>
             <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/about' onClick={() => setShowNavMenu(false)}>About</NavLink>
             <NavLink className='rounded px-3 py-2 hover:bg-blue-50' to='/contact' onClick={() => setShowNavMenu(false)}>Contact</NavLink>
             {!token && <button type='button' onClick={() => navigate('/signup')} className='mt-1 rounded bg-primary px-3 py-2 text-left text-white'>Create account</button>}

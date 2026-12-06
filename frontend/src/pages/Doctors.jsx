@@ -1,10 +1,10 @@
 import { Link, useParams } from 'react-router-dom'
 import { specialityData } from '../assets/assets'
-import { useDemoDoctors } from '../context/demoDoctors'
+import { useDoctors } from '../context/useDoctors'
 
 const Doctors = () => {
   const { speciality } = useParams()
-  const { doctors, error } = useDemoDoctors()
+  const { doctors, isLoading, error } = useDoctors()
   const filteredDoctors = speciality
     ? doctors.filter((doctor) => doctor.speciality.toLowerCase() === speciality.trim().toLowerCase())
     : doctors
@@ -39,8 +39,11 @@ const Doctors = () => {
           </nav>
         </aside>
 
-        {error && <p role='alert' className='text-xs text-amber-700'>{error} Showing the built-in doctor list.</p>}
-        {filteredDoctors.length > 0 ? (
+        {isLoading ? (
+          <p className='text-sm text-slate-500' role='status'>Loading doctors...</p>
+        ) : error ? (
+          <p role='alert' className='text-sm text-red-600'>{error}</p>
+        ) : filteredDoctors.length > 0 ? (
           <div className='grid grid-cols-2 content-start gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4'>
             {filteredDoctors.map((doctor) => (
               <Link to={`/appointment/${doctor._id}`} className='overflow-hidden rounded-md border border-blue-100 bg-white transition hover:-translate-y-1 hover:shadow-md' key={doctor._id}>
@@ -48,7 +51,7 @@ const Doctors = () => {
                   <img className='h-full w-full object-contain' src={doctor.image} alt={doctor.name} />
                 </div>
                 <div className='p-3'>
-                  <p className='flex items-center gap-1 text-[10px] text-emerald-500'><span className='h-1.5 w-1.5 rounded-full bg-emerald-500' /> Available</p>
+                  <p className={`flex items-center gap-1 text-[10px] ${doctor.available ? 'text-emerald-500' : 'text-slate-400'}`}><span className={`h-1.5 w-1.5 rounded-full ${doctor.available ? 'bg-emerald-500' : 'bg-slate-400'}`} /> {doctor.available ? 'Available' : 'Unavailable'}</p>
                   <h2 className='mt-1 truncate text-xs font-medium text-slate-800'>{doctor.name}</h2>
                   <p className='text-[10px] text-slate-500'>{doctor.speciality}</p>
                 </div>
