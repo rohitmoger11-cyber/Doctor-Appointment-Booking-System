@@ -1,12 +1,16 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import axios from 'axios'
+import { toast } from 'react-toastify'
 import { assets } from '../assets/assets'
-import { getCurrentDemoUser } from '../context/demoAuth'
-import { createDemoAppointment } from '../context/demoAppointments'
+import { getPatientToken } from '../context/demoAuth'
 import { useDoctors } from '../context/useDoctors'
+
+const backendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:4000').replace(/\/+$/, '')
 
 const Appointment = () => {
   const { docId } = useParams()
+  const navigate = useNavigate()
   const { doctors, isLoading, error: doctorsError } = useDoctors()
   const doctor = doctors.find((item) => item._id === docId)
   const relatedDoctors = doctors.filter((item) => item._id !== docId).slice(0, 5)
@@ -29,28 +33,34 @@ const Appointment = () => {
   const isCurrentSlotBooked = bookedSlot === currentSlotKey
 
   const handleBooking = async () => {
-    const user = getCurrentDemoUser()
-    if (!user || user.role === 'doctor' || user.role === 'admin') {
-      setBookingMessage('Please log in to complete your appointment booking.')
+    const token = getPatientToken()
+    if (!token) {
+      toast.warn('Login to book appointment')
+      navigate('/signup')
       return
     }
 
     setIsBooking(true)
+    setBookingMessage('')
     try {
-      createDemoAppointment({
-        doctorId: doctor._id,
-        doctorName: doctor.name,
-        doctorImage: doctor.image,
-        speciality: doctor.speciality,
-        doctorAddress: doctor.address,
-        date: selectedDateKey,
-        time: selectedTime,
-        fee: doctor.fees
-      })
+      const { data } = await axios.post(
+        `${backendUrl}/api/user/book-appointment`,
+        { docId: doctor._id, slotDate: selectedDateKey, slotTime: selectedTime },
+        { headers: { token } }
+      )
+
+      if (!data.success) {
+        throw new Error(data.message || 'Unable to book this appointment.')
+      }
+
       setBookedSlot(currentSlotKey)
-      setBookingMessage('Appointment booked successfully. You can view it later from My Appointments.')
+      setBookingMessage(data.message || 'Appointment booked successfully.')
+      toast.success(data.message || 'Appointment booked successfully.')
+      navigate('/My-Appointment')
     } catch (bookingError) {
-      setBookingMessage(bookingError.message)
+      const message = bookingError.response?.data?.message || bookingError.message || 'Unable to book this appointment.'
+      setBookingMessage(message)
+      toast.error(message)
     } finally {
       setIsBooking(false)
     }
@@ -153,7 +163,7 @@ const Appointment = () => {
         >
           {isBooking ? 'Booking...' : isCurrentSlotBooked ? 'Appointment booked' : doctor.available ? 'Book an appointment' : 'Unavailable'}
         </button>
-        {bookingMessage && <p className={`mt-3 text-sm ${bookingMessage.startsWith('Appointment booked') ? 'text-emerald-700' : 'text-slate-600'}`} role='status'>{bookingMessage} {!getCurrentDemoUser() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
+        {bookingMessage && <p className={`mt-3 text-sm ${isCurrentSlotBooked ? 'text-emerald-700' : 'text-slate-600'}`} role='status'>{bookingMessage} {!getPatientToken() && <Link className='font-medium text-primary underline' to='/login'>Log in</Link>}</p>}
       </section>
 
       <section className='mt-20 text-center sm:mt-24'>

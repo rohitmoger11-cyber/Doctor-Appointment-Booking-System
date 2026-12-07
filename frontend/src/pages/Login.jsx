@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { toast } from 'react-toastify'
 import { loginPatientAccount } from '../context/demoAuth'
 
 const Login = () => {
@@ -15,9 +16,11 @@ const Login = () => {
     const formData = new FormData(event.currentTarget)
     try {
       await loginPatientAccount(formData.get('email'), formData.get('password'))
+      toast.success('Logged in successfully.')
       navigate('/', { replace: true })
     } catch (loginError) {
       setError(loginError.message)
+      toast.error(loginError.message)
     } finally {
       setIsSubmitting(false)
     }

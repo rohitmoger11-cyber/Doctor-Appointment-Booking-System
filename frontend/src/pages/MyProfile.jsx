@@ -1,31 +1,84 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import axios from 'axios'
+import { toast } from 'react-toastify'
 import { assets } from '../assets/assets'
-import { getCurrentDemoUser, updateDemoProfile } from '../context/demoAuth'
+import { getPatientToken, updateDemoProfile } from '../context/demoAuth'
+
+const backendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:4000').replace(/\/+$/, '')
+
+const profileFromApi = (user) => ({
+  name: user.name || '',
+  email: user.email || '',
+  phone: user.phone || '',
+  address: typeof user.address === 'string'
+    ? user.address
+    : [user.address?.line1, user.address?.line2].filter(Boolean).join(', '),
+  gender: user.gender || 'Not Selected',
+  birthday: user.dob && user.dob !== 'Not Selected' ? user.dob : '',
+  photo: user.image || ''
+})
+
+const syncSessionProfile = (profile) => {
+  updateDemoProfile({
+    name: profile.name,
+    photo: profile.photo,
+    phone: profile.phone,
+    address: profile.address,
+    gender: profile.gender,
+    birthday: profile.birthday
+  })
+}
 
 const MyProfile = () => {
-  const [profile, setProfile] = useState(() => {
-    const user = getCurrentDemoUser()
-    return {
-      name: user?.name || '',
-      email: user?.email || '',
-      phone: user?.phone || '+1 123 456 7890',
-      address: user?.address || '57th Cross, Richmond Circle, Church Road, London',
-      gender: user?.gender || 'Male',
-      birthday: user?.birthday || '2024-07-20',
-      photo: user?.photo || ''
-    }
-  })
-  const [draft, setDraft] = useState(profile)
+  const [profile, setProfile] = useState(null)
+  const [draft, setDraft] = useState(null)
+  const [selectedImage, setSelectedImage] = useState(null)
   const [isEditing, setIsEditing] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [isLoading, setIsLoading] = useState(() => Boolean(getPatientToken()))
+
+  useEffect(() => {
+    const token = getPatientToken()
+    if (!token) return
+
+    const controller = new AbortController()
+    const loadProfile = async () => {
+      try {
+        const { data } = await axios.get(`${backendUrl}/api/user/get-profile`, {
+          headers: { token },
+          signal: controller.signal
+        })
+        if (!data.success || !data.user) {
+          throw new Error(data.message || 'Unable to load your profile.')
+        }
+
+        const loadedProfile = profileFromApi(data.user)
+        syncSessionProfile(loadedProfile)
+        setProfile(loadedProfile)
+        setDraft(loadedProfile)
+      } catch (loadError) {
+        if (!controller.signal.aborted) {
+          const message = loadError.response?.data?.message || loadError.message || 'Unable to load your profile.'
+          setError(message)
+          toast.error(message)
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false)
+      }
+    }
+
+    loadProfile()
+    return () => controller.abort()
+  }, [])
 
   const updateDraft = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
 
   const startEditing = () => {
     setDraft(profile)
+    setSelectedImage(null)
     setStatus('')
     setError('')
     setIsEditing(true)
@@ -33,28 +86,50 @@ const MyProfile = () => {
 
   const cancelEditing = () => {
     setDraft(profile)
+    setSelectedImage(null)
     setError('')
     setIsEditing(false)
   }
 
-  const saveProfile = () => {
+  const saveProfile = async () => {
+    if (!draft.name.trim() || !draft.phone.trim() || !draft.address.trim() || !draft.birthday || !draft.gender || draft.gender === 'Not Selected') {
+      const message = 'Please complete all profile fields before saving.'
+      setError(message)
+      toast.error(message)
+      return
+    }
+
     setIsSaving(true)
     setError('')
     try {
-      const savedProfile = updateDemoProfile({
-        name: draft.name.trim(),
-        phone: draft.phone.trim(),
-        address: draft.address.trim(),
-        gender: draft.gender,
-        birthday: draft.birthday,
-        photo: draft.photo
+      const formData = new FormData()
+      formData.append('name', draft.name.trim())
+      formData.append('phone', draft.phone.trim())
+      formData.append('address', JSON.stringify({ line1: draft.address.trim(), line2: '' }))
+      formData.append('dob', draft.birthday)
+      formData.append('gender', draft.gender)
+      if (selectedImage) formData.append('image', selectedImage)
+
+      const { data } = await axios.post(`${backendUrl}/api/user/update-profile`, formData, {
+        headers: { token: getPatientToken() }
       })
-      setProfile((current) => ({ ...current, ...savedProfile }))
-      setDraft((current) => ({ ...current, ...savedProfile }))
+
+      if (!data.success || !data.user) {
+        throw new Error(data.message || 'Unable to update your profile.')
+      }
+
+      const savedProfile = profileFromApi(data.user)
+      syncSessionProfile(savedProfile)
+      setProfile(savedProfile)
+      setDraft(savedProfile)
+      setSelectedImage(null)
       setStatus('Your profile information has been saved.')
       setIsEditing(false)
+      toast.success(data.message || 'Profile updated successfully.')
     } catch (saveError) {
-      setError(saveError.message)
+      const message = saveError.response?.data?.message || saveError.message || 'Unable to update your profile.'
+      setError(message)
+      toast.error(message)
     } finally {
       setIsSaving(false)
     }
@@ -63,26 +138,46 @@ const MyProfile = () => {
   const handlePhotoChange = (event) => {
     const file = event.target.files?.[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setError('Choose an image file to update your photo.')
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      const message = 'Choose a JPG, PNG, or WebP image to update your photo.'
+      setError(message)
+      toast.error(message)
       return
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setError('Choose an image no larger than 2 MB.')
+    if (file.size > 5 * 1024 * 1024) {
+      const message = 'Choose an image no larger than 5 MB.'
+      setError(message)
+      toast.error(message)
       return
     }
 
     const reader = new FileReader()
-    reader.onload = () => updateDraft('photo', String(reader.result))
-    reader.onerror = () => setError('The selected image could not be read.')
+    reader.onload = () => {
+      updateDraft('photo', String(reader.result))
+      setSelectedImage(file)
+      setError('')
+    }
+    reader.onerror = () => {
+      const message = 'The selected image could not be read.'
+      setError(message)
+      toast.error(message)
+    }
     reader.readAsDataURL(file)
   }
 
-  if (!profile.email) {
+  if (isLoading) {
+    return (
+      <main className='mx-auto flex min-h-[55vh] max-w-5xl items-center justify-center px-4 text-center'>
+        <p className='text-sm text-slate-600' role='status'>Loading your profile...</p>
+      </main>
+    )
+  }
+
+  if (!profile) {
     return (
       <main className='mx-auto flex min-h-[55vh] max-w-5xl flex-col items-center justify-center px-4 text-center'>
-        <h1 className='text-2xl font-semibold text-slate-800'>Log in to view your profile</h1>
-        <p className='mt-2 text-sm text-slate-600'>Your account details will appear here after you log in.</p>
+        <h1 className='text-2xl font-semibold text-slate-800'>{getPatientToken() ? 'Could not load your profile' : 'Log in to view your profile'}</h1>
+        <p className='mt-2 text-sm text-slate-600'>{error || 'Your account details will appear here after you log in.'}</p>
         <Link className='mt-6 rounded-md bg-primary px-6 py-3 text-sm font-medium text-white hover:bg-blue-700' to='/login'>Log in</Link>
       </main>
     )
@@ -92,17 +187,10 @@ const MyProfile = () => {
     <main className='mx-auto min-h-[65vh] max-w-5xl px-1 pb-16 pt-8 sm:pt-12'>
       <section className='mx-auto max-w-4xl'>
         <div className='flex flex-wrap gap-4'>
-          <img className='h-36 w-36 rounded-md object-cover sm:h-52 sm:w-52' src={draft.photo || assets.profile_pic} alt={`${draft.name} profile`} />
-          <label className={`relative flex h-36 w-36 cursor-pointer items-center justify-center overflow-hidden rounded-md bg-blue-50 transition hover:bg-blue-100 sm:h-52 sm:w-52 ${!isEditing && 'pointer-events-none'}`}>
-            {draft.photo ? (
-              <img className='h-full w-full object-cover' src={draft.photo} alt='New profile photo preview' />
-            ) : (
-              <span className='flex h-16 w-16 items-center justify-center rounded-full bg-blue-100'>
-                <img className='h-8 w-8 object-contain' src={assets.upload_icon} alt='' />
-              </span>
-            )}
-            {isEditing && <span className='absolute inset-x-0 bottom-0 bg-slate-900/65 px-2 py-2 text-center text-xs font-medium text-white'>Upload photo</span>}
-            <input className='sr-only' type='file' accept='image/*' onChange={handlePhotoChange} disabled={!isEditing} aria-label='Upload profile photo' />
+          <label className={`relative block h-36 w-36 overflow-hidden rounded-md sm:h-52 sm:w-52 ${isEditing ? 'cursor-pointer' : 'cursor-default'}`}>
+            <img className='h-full w-full object-cover' src={draft.photo || assets.profile_pic} alt={`${draft.name} profile`} />
+            {isEditing && <span className='absolute inset-x-0 bottom-0 bg-slate-900/65 px-2 py-2 text-center text-xs font-medium text-white'>Change photo</span>}
+            <input className='sr-only' type='file' accept='image/jpeg,image/png,image/webp' onChange={handlePhotoChange} disabled={!isEditing} aria-label='Upload profile photo' />
           </label>
         </div>
 
@@ -136,7 +224,7 @@ const MyProfile = () => {
             <dl className='grid gap-y-4 sm:grid-cols-[190px_minmax(0,1fr)]'>
               <dt className='text-slate-600'>Gender:</dt>
               <dd>
-                {isEditing ? <select className='border-b border-slate-300 bg-transparent py-1 text-slate-700 outline-none focus:border-primary' value={draft.gender} onChange={(event) => updateDraft('gender', event.target.value)} aria-label='Gender'><option>Male</option><option>Female</option><option>Prefer not to say</option></select> : <span className='text-slate-500'>{profile.gender}</span>}
+                {isEditing ? <select className='border-b border-slate-300 bg-transparent py-1 text-slate-700 outline-none focus:border-primary' value={draft.gender} onChange={(event) => updateDraft('gender', event.target.value)} aria-label='Gender'><option value='Not Selected'>Select gender</option><option>Male</option><option>Female</option><option>Prefer not to say</option></select> : <span className='text-slate-500'>{profile.gender}</span>}
               </dd>
 
               <dt className='text-slate-600'>Birthday:</dt>

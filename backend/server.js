@@ -5,6 +5,7 @@ import connectDB from './configs/mongodb.js';
 import adminRouter from './routes/adminRoute.js';
 import doctorRouter from './routes/doctorRoute.js';
 import { uploadsDirectory } from './middlewares/multer.js';
+import userRouter from './routes/userRoute.js';
 
 
 //app config
@@ -20,6 +21,7 @@ app.use('/uploads', express.static(uploadsDirectory));
 // api endpoints
 app.use('/api/admin', adminRouter);
 app.use('/api/doctor', doctorRouter);
+app.use('/api/user', userRouter);
 
 app.get('/', (req, res) => {
     res.send('API WORKS');

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { createDemoAccount } from '../context/demoAuth'
+import { toast } from 'react-toastify'
+import { registerPatientAccount } from '../context/demoAuth'
 
 const SignUp = () => {
   const navigate = useNavigate()
@@ -14,15 +15,16 @@ const SignUp = () => {
 
     const formData = new FormData(event.currentTarget)
     try {
-      await createDemoAccount(
+      await registerPatientAccount(
         formData.get('name'),
         formData.get('email'),
-        formData.get('password'),
-        { role: 'patient' }
+        formData.get('password')
       )
+      toast.success('Account created successfully.')
       navigate('/', { replace: true })
     } catch (signupError) {
       setError(signupError.message)
+      toast.error(signupError.message)
     } finally {
       setIsSubmitting(false)
     }

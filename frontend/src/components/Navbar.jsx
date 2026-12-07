@@ -67,7 +67,7 @@ const Navbar = () => {
                         aria-expanded={showAccountMenu}
                         className='flex items-center gap-2 cursor-pointer'
                     >
-                        <img className='w-9 rounded-full' src={user?.photo || assets.profile_pic} alt='' />
+                        <img key={user?.photo || 'default-profile-photo'} className='w-9 rounded-full' src={user?.photo || assets.profile_pic} alt='' />
                         <img className='w-2.5' src={assets.dropdown_icon} alt='' />
                     </button>
                     <div className={`${showAccountMenu ? 'block' : 'hidden'} absolute right-0 top-full z-50 pt-2`}>

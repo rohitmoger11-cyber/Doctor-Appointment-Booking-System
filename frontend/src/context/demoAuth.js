@@ -1,6 +1,86 @@
+import axios from 'axios'
+
 const USERS_KEY = 'healthhub_demo_users'
 const SESSION_KEY = 'healthhub_demo_session'
+const TOKEN_KEY = 'healthhub_user_token'
 export const AUTH_CHANGE_EVENT = 'healthhub:auth-change'
+const backendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:4000').replace(/\/+$/, '')
+
+export const getPatientToken = () => localStorage.getItem(TOKEN_KEY) || ''
+
+const saveBackendSession = ({ token, name, email, photo }) => {
+  const user = { name, email, photo, role: 'patient', authSource: 'backend' }
+  localStorage.setItem(TOKEN_KEY, token)
+  localStorage.setItem(SESSION_KEY, JSON.stringify(user))
+  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
+  return user
+}
+
+const requestPatientProfile = async (token) => {
+  try {
+    const { data } = await axios.get(`${backendUrl}/api/user/get-profile`, {
+      headers: { token }
+    })
+    if (!data.success || !data.user) {
+      throw new Error(data.message || 'Unable to load your account profile.')
+    }
+    return data.user
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.message || error.message || 'Unable to load your account profile.',
+      { cause: error }
+    )
+  }
+}
+
+const requestPatientAuth = async (endpoint, payload) => {
+  try {
+    const { data } = await axios.post(`${backendUrl}/api/user/${endpoint}`, payload)
+    if (!data.success || !data.token) {
+      throw new Error(data.message || 'Authentication failed. Please try again.')
+    }
+    return data.token
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.message || error.message || 'Unable to connect to the server.',
+      { cause: error }
+    )
+  }
+}
+
+export const registerPatientAccount = async (name, email, password) => {
+  const normalizedName = name.trim()
+  const normalizedEmail = email.trim().toLowerCase()
+  const token = await requestPatientAuth('register', {
+    name: normalizedName,
+    email: normalizedEmail,
+    password
+  })
+  const profile = await requestPatientProfile(token)
+
+  return saveBackendSession({
+    token,
+    name: profile.name || normalizedName,
+    email: profile.email || normalizedEmail,
+    photo: profile.image || ''
+  })
+}
+
+export const loginPatientAccount = async (email, password) => {
+  const normalizedEmail = email.trim().toLowerCase()
+  const token = await requestPatientAuth('login', {
+    email: normalizedEmail,
+    password
+  })
+  const profile = await requestPatientProfile(token)
+
+  return saveBackendSession({
+    token,
+    name: profile.name || normalizedEmail.split('@')[0],
+    email: profile.email || normalizedEmail,
+    photo: profile.image || ''
+  })
+}
 
 const readUsers = () => {
   try {
@@ -42,13 +122,18 @@ const saveSession = (user) => {
 
 export const clearDemoSession = () => {
   localStorage.removeItem(SESSION_KEY)
+  localStorage.removeItem(TOKEN_KEY)
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
 }
 
 export const getCurrentDemoUser = () => {
   try {
     const user = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')
-    if (user?.authSource === 'demo' || user?.authSource === 'backend') {
+    if (user?.authSource === 'demo') {
+      localStorage.removeItem(SESSION_KEY)
+      return null
+    }
+    if (user?.authSource === 'backend' && !localStorage.getItem(TOKEN_KEY)) {
       localStorage.removeItem(SESSION_KEY)
       return null
     }
@@ -129,22 +214,16 @@ export const loginDemoAccount = async (email, password) => {
   return saveSession(user)
 }
 
-export const loginPatientAccount = async (email, password) => {
-  const normalizedEmail = email.trim().toLowerCase()
-  const user = readUsers().find((account) => (
-    account.email === normalizedEmail && account.role === 'patient' && account.salt && account.passwordHash
-  ))
-
-  if (!user || await hashPassword(password, user.salt) !== user.passwordHash) {
-    throw new Error('Email or password is incorrect for a patient account.')
-  }
-
-  return saveSession(user)
-}
-
 export const updateDemoProfile = (updates) => {
   const currentUser = getCurrentDemoUser()
   if (!currentUser) throw new Error('Please log in to edit your profile.')
+
+  if (currentUser.authSource === 'backend') {
+    const updatedUser = { ...currentUser, ...updates }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(updatedUser))
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
+    return updatedUser
+  }
 
   const users = readUsers()
   const userIndex = users.findIndex((user) => user.email === currentUser.email)
