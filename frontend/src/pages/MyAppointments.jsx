@@ -3,9 +3,32 @@ import { Link } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { getCurrentDemoUser, getPatientToken } from '../context/demoAuth'
-import { APPOINTMENTS_CHANGE_EVENT, cancelDemoAppointment, getDemoAppointments, updateDemoAppointment } from '../context/demoAppointments'
+import { APPOINTMENTS_CHANGE_EVENT, getDemoAppointments, updateDemoAppointment } from '../context/demoAppointments'
 
 const backendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:4000').replace(/\/+$/, '')
+let razorpayScriptPromise
+
+const loadRazorpayScript = () => {
+  if (window.Razorpay) return Promise.resolve()
+  if (razorpayScriptPromise) return razorpayScriptPromise
+
+  razorpayScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    script.async = true
+    script.onload = () => {
+      if (window.Razorpay) resolve()
+      else reject(new Error('Razorpay Checkout could not be loaded.'))
+    }
+    script.onerror = () => reject(new Error('Unable to load Razorpay Checkout.'))
+    document.body.appendChild(script)
+  }).catch((loadError) => {
+    razorpayScriptPromise = undefined
+    throw loadError
+  })
+
+  return razorpayScriptPromise
+}
 
 const formatAppointmentDate = (date) => {
   const dateValue = String(date ?? '')
@@ -49,6 +72,7 @@ const mapBackendAppointment = (appointment) => {
     fee: appointment.amount,
     status: appointment.isCompleted ? 'completed' : 'pending',
     paymentStatus: appointment.payment ? 'paid' : 'unpaid',
+    isCancelled: appointment.canclelled === true,
     isBackend: true
   }
 }
@@ -63,7 +87,12 @@ const groupAppointmentsByDoctorAndDate = (appointments) => {
     const group = groups.get(groupKey)
 
     if (group) {
-      group.slots.push(appointment)
+      const existingSlotIndex = group.slots.findIndex((slot) => slot.time === appointment.time)
+      if (existingSlotIndex === -1) {
+        group.slots.push(appointment)
+      } else if (group.slots[existingSlotIndex].isCancelled && !appointment.isCancelled) {
+        group.slots[existingSlotIndex] = appointment
+      }
     } else {
       groups.set(groupKey, { ...appointment, appointmentDate, groupKey, slots: [appointment] })
     }
@@ -85,6 +114,8 @@ const MyAppointments = () => {
   const [isLoading, setIsLoading] = useState(() => user?.authSource === 'backend')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [cancellingAppointmentId, setCancellingAppointmentId] = useState('')
+  const [payingAppointmentId, setPayingAppointmentId] = useState('')
 
   useEffect(() => {
     if (user?.authSource !== 'backend' || !patientToken) return
@@ -144,17 +175,150 @@ const MyAppointments = () => {
   const handleCancel = async (appointment) => {
     setStatus('')
     setError('')
+
+    if (appointment.isBackend) {
+      const token = getPatientToken()
+      if (!token) {
+        const message = 'Please log in to cancel this appointment.'
+        setError(message)
+        toast.error(message)
+        return
+      }
+
+      setCancellingAppointmentId(appointment.id)
+      try {
+        const { data } = await axios.post(
+          `${backendUrl}/api/user/cancel-appointment`,
+          { appointmentId: appointment.id },
+          { headers: { token } }
+        )
+
+        if (!data.success) {
+          throw new Error(data.message || 'Unable to cancel this appointment.')
+        }
+
+        setAppointments((currentAppointments) => (
+          currentAppointments.map((item) => (
+            item.id === appointment.id ? { ...item, isCancelled: true } : item
+          ))
+        ))
+        const message = data.message || 'Appointment cancelled successfully.'
+        setStatus(message)
+        toast.success(message)
+      } catch (cancelError) {
+        const message = cancelError.response?.data?.message || cancelError.message || 'Unable to cancel this appointment.'
+        setError(message)
+        toast.error(message)
+      } finally {
+        setCancellingAppointmentId('')
+      }
+      return
+    }
+
     try {
-      setAppointments(cancelDemoAppointment(appointment.id))
+      setAppointments(updateDemoAppointment(appointment.id, { isCancelled: true }))
       setStatus('Appointment cancelled.')
+      toast.success('Appointment cancelled.')
     } catch (cancelError) {
       setError(cancelError.message)
+      toast.error(cancelError.message)
     }
   }
 
-  const handlePayment = (appointment) => {
-    setAppointments(updateDemoAppointment(appointment.id, { paymentStatus: 'paid' }))
-    setStatus('Demo payment marked as paid. Connect a payment provider to process real payments.')
+  const handlePayment = async (appointment) => {
+    setStatus('')
+    setError('')
+
+    if (!appointment.isBackend) {
+      setAppointments(updateDemoAppointment(appointment.id, { paymentStatus: 'paid' }))
+      setStatus('Demo payment marked as paid. Connect a payment provider to process real payments.')
+      return
+    }
+
+    const token = getPatientToken()
+    if (!token) {
+      const message = 'Please log in to pay for this appointment.'
+      setError(message)
+      toast.error(message)
+      return
+    }
+
+    setPayingAppointmentId(appointment.id)
+    try {
+      await loadRazorpayScript()
+      const { data } = await axios.post(
+        `${backendUrl}/api/user/payment-razorpay`,
+        { appointmentId: appointment.id },
+        { headers: { token } }
+      )
+
+      if (!data.success || !data.order?.id || !data.keyId) {
+        throw new Error(data.message || 'Unable to start appointment payment.')
+      }
+
+      const checkout = new window.Razorpay({
+        key: data.keyId,
+        amount: data.order.amount,
+        currency: data.order.currency,
+        name: 'HealthHub',
+        description: `Appointment with ${appointment.doctorName}`,
+        order_id: data.order.id,
+        prefill: {
+          name: user?.name || '',
+          email: user?.email || ''
+        },
+        theme: { color: '#2563eb' },
+        handler: async (paymentResponse) => {
+          try {
+            const { data: verification } = await axios.post(
+              `${backendUrl}/api/user/verify-razorpay-payment`,
+              {
+                appointmentId: appointment.id,
+                razorpay_order_id: paymentResponse.razorpay_order_id,
+                razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                razorpay_signature: paymentResponse.razorpay_signature
+              },
+              { headers: { token } }
+            )
+
+            if (!verification.success) {
+              throw new Error(verification.message || 'Payment verification failed.')
+            }
+
+            setAppointments((currentAppointments) => (
+              currentAppointments.map((item) => (
+                item.id === appointment.id ? { ...item, paymentStatus: 'paid' } : item
+              ))
+            ))
+            const message = verification.message || 'Payment successful.'
+            setStatus(message)
+            toast.success(message)
+          } catch (verificationError) {
+            const message = verificationError.response?.data?.message || verificationError.message || 'Payment verification failed.'
+            setError(message)
+            toast.error(message)
+          } finally {
+            setPayingAppointmentId('')
+          }
+        },
+        modal: {
+          ondismiss: () => setPayingAppointmentId('')
+        }
+      })
+
+      checkout.on('payment.failed', (event) => {
+        const message = event.error?.description || 'Payment failed. Please try again.'
+        setError(message)
+        toast.error(message)
+        setPayingAppointmentId('')
+      })
+      checkout.open()
+    } catch (paymentError) {
+      const message = paymentError.response?.data?.message || paymentError.message || 'Unable to start appointment payment.'
+      setError(message)
+      toast.error(message)
+      setPayingAppointmentId('')
+    }
   }
   const appointmentGroups = groupAppointmentsByDoctorAndDate(appointments)
 
@@ -208,27 +372,43 @@ const MyAppointments = () => {
                 {appointment.slots.map((slot) => (
                   <div className='flex flex-col gap-2 border-b border-slate-200 pb-3 last:border-0 last:pb-0' key={slot.id}>
                     <p className='text-xs font-medium text-slate-600'>{slot.time}</p>
-                    {slot.paymentStatus === 'paid' ? (
+                    {slot.isCancelled ? (
+                      <button type='button' disabled className='min-h-11 rounded-sm border border-slate-300 px-5 text-sm text-slate-600 disabled:cursor-default'>
+                        Appointment cancelled
+                      </button>
+                    ) : slot.paymentStatus === 'paid' ? (
                       <button type='button' disabled className='min-h-11 rounded-sm bg-primary px-5 text-sm font-medium text-white disabled:cursor-default'>
                         Paid
                       </button>
                     ) : slot.isBackend ? (
-                      <button type='button' disabled title='Online payment is not available yet' className='min-h-11 rounded-sm bg-primary px-5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-70'>
-                        Pay here
+                      <button
+                        type='button'
+                        onClick={() => handlePayment(slot)}
+                        disabled={payingAppointmentId === slot.id}
+                        className='min-h-11 rounded-sm bg-primary px-5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-wait disabled:opacity-70'
+                      >
+                        {payingAppointmentId === slot.id ? 'Processing...' : `Pay here (${slot.fee})`}
                       </button>
                     ) : (
                       <button type='button' onClick={() => handlePayment(slot)} className='min-h-11 rounded-sm bg-primary px-5 text-sm font-medium text-white transition hover:bg-blue-700'>
                         Pay here (${slot.fee})
                       </button>
                     )}
-                    {slot.isBackend ? (
-                      <button type='button' disabled title='Appointment cancellation is not available yet' className='min-h-11 rounded-sm border border-slate-300 px-5 text-sm text-slate-600 disabled:cursor-not-allowed disabled:opacity-70'>
-                        Cancel appointment
-                      </button>
-                    ) : (
-                      <button type='button' onClick={() => handleCancel(slot)} className='min-h-11 rounded-sm border border-slate-300 px-5 text-sm text-slate-600 transition hover:border-red-400 hover:text-red-600'>
-                        Cancel appointment
-                      </button>
+                    {!slot.isCancelled && (
+                      slot.isBackend ? (
+                        <button
+                          type='button'
+                          onClick={() => handleCancel(slot)}
+                          disabled={cancellingAppointmentId === slot.id}
+                          className='min-h-11 rounded-sm border border-slate-300 px-5 text-sm text-slate-600 transition hover:border-red-400 hover:text-red-600 disabled:cursor-wait disabled:opacity-60'
+                        >
+                          {cancellingAppointmentId === slot.id ? 'Cancelling...' : 'Cancel appointment'}
+                        </button>
+                      ) : (
+                        <button type='button' onClick={() => handleCancel(slot)} className='min-h-11 rounded-sm border border-slate-300 px-5 text-sm text-slate-600 transition hover:border-red-400 hover:text-red-600'>
+                          Cancel appointment
+                        </button>
+                      )
                     )}
                   </div>
                 ))}

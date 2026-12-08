@@ -2,12 +2,13 @@ import validator from "validator";
 import bcrypt from "bcrypt";
 import userModel from "../models/userModel.js";
 import jwt from "jsonwebtoken";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { imageExtensions, uploadsDirectory } from "../middlewares/multer.js";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/AppointmentModel.js";
+import Razorpay from "razorpay"
 
 
 // API to register user
@@ -234,7 +235,7 @@ const bookAppointment = async (req,res)=>{
 const getUserAppointments = async (req, res) => {
     try {
         const appointments = await appointmentModel
-            .find({ UserId: req.userId, canclelled: false })
+            .find({ UserId: req.userId })
             .sort({ date: -1 })
             .lean();
 
@@ -245,4 +246,162 @@ const getUserAppointments = async (req, res) => {
     }
 }
 
-export { registerUser, loginUser, getProfile, updateProfile, bookAppointment, getUserAppointments };
+const cancelAppointment = async (req, res) => {
+    try {
+        const { appointmentId } = req.body;
+        if (typeof appointmentId !== "string" || !/^[a-f\d]{24}$/i.test(appointmentId)) {
+            return res.status(400).json({ success: false, message: "A valid appointment ID is required" });
+        }
+
+        const appointment = await appointmentModel.findOneAndUpdate(
+            { _id: appointmentId, UserId: req.userId, canclelled: false },
+            { $set: { canclelled: true } },
+            { new: true }
+        );
+
+        if (!appointment) {
+            return res.status(404).json({ success: false, message: "Appointment not found or already cancelled" });
+        }
+
+        try {
+            await doctorModel.findByIdAndUpdate(appointment.docId, {
+                $pull: { [`slots_booked.${appointment.slotDate}`]: appointment.slotTime }
+            });
+        } catch (error) {
+            try {
+                await appointmentModel.findOneAndUpdate(
+                    { _id: appointment._id, UserId: req.userId, canclelled: true },
+                    { $set: { canclelled: false } }
+                );
+            } catch (rollbackError) {
+                console.error("Failed to restore appointment after cancellation error:", rollbackError);
+            }
+            throw error;
+        }
+
+        res.json({ success: true, message: "Appointment cancelled successfully" });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+}
+
+const getRazorpayInstance = () => {
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keyId || !keySecret) {
+        throw new Error("Razorpay credentials are not configured");
+    }
+
+    return new Razorpay({ key_id: keyId, key_secret: keySecret });
+}
+
+//API to make payment of appointment using razorpay
+const paymentRazorpay = async (req, res) => {
+    try {
+        const { appointmentId } = req.body;
+        if (typeof appointmentId !== "string" || !/^[a-f\d]{24}$/i.test(appointmentId)) {
+            return res.status(400).json({ success: false, message: "A valid appointment ID is required" });
+        }
+
+        const appointmentData = await appointmentModel.findOne({
+            _id: appointmentId,
+            UserId: req.userId
+        });
+        if (!appointmentData || appointmentData.canclelled) {
+            return res.status(404).json({ success: false, message: "Appointment cancelled or not found" });
+        }
+        if (appointmentData.payment) {
+            return res.status(409).json({ success: false, message: "Appointment is already paid" });
+        }
+
+        const keyId = process.env.RAZORPAY_KEY_ID;
+        const order = await getRazorpayInstance().orders.create({
+            amount: Math.round(appointmentData.amount * 100),
+            currency: process.env.CURRENCY || "INR",
+            receipt: appointmentId,
+            notes: { appointmentId }
+        });
+
+        const updatedAppointment = await appointmentModel.findOneAndUpdate(
+            { _id: appointmentId, UserId: req.userId, canclelled: false, payment: false },
+            { $set: { razorpayOrderId: order.id } },
+            { new: true }
+        );
+        if (!updatedAppointment) {
+            return res.status(409).json({ success: false, message: "Appointment is no longer available for payment" });
+        }
+
+        return res.json({ success: true, order, keyId });
+    } catch (error) {
+        console.error("Failed to create Razorpay order:", error);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+}
+
+const verifyRazorpayPayment = async (req, res) => {
+    try {
+        const { appointmentId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+        if (
+            typeof appointmentId !== "string" || !/^[a-f\d]{24}$/i.test(appointmentId) ||
+            typeof razorpay_order_id !== "string" ||
+            typeof razorpay_payment_id !== "string" ||
+            typeof razorpay_signature !== "string" || !/^[a-f\d]{64}$/i.test(razorpay_signature)
+        ) {
+            return res.status(400).json({ success: false, message: "Invalid Razorpay payment details" });
+        }
+
+        const keySecret = process.env.RAZORPAY_KEY_SECRET;
+        if (!keySecret) {
+            throw new Error("Razorpay credentials are not configured");
+        }
+
+        const expectedSignature = createHmac("sha256", keySecret)
+            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+            .digest("hex");
+        const expectedSignatureBuffer = Buffer.from(expectedSignature, "hex");
+        const receivedSignatureBuffer = Buffer.from(razorpay_signature, "hex");
+        if (
+            expectedSignatureBuffer.length !== receivedSignatureBuffer.length ||
+            !timingSafeEqual(expectedSignatureBuffer, receivedSignatureBuffer)
+        ) {
+            return res.status(400).json({ success: false, message: "Payment verification failed" });
+        }
+
+        const appointment = await appointmentModel.findOne({
+            _id: appointmentId,
+            UserId: req.userId,
+            razorpayOrderId: razorpay_order_id,
+            canclelled: false
+        });
+        if (!appointment) {
+            return res.status(404).json({ success: false, message: "Appointment not found or cancelled" });
+        }
+
+        if (appointment.payment) {
+            return res.json({ success: true, message: "Payment verified successfully" });
+        }
+
+        const updatedAppointment = await appointmentModel.findOneAndUpdate(
+            {
+                _id: appointmentId,
+                UserId: req.userId,
+                razorpayOrderId: razorpay_order_id,
+                canclelled: false,
+                payment: false
+            },
+            { $set: { payment: true, razorpayPaymentId: razorpay_payment_id } },
+            { new: true }
+        );
+        if (!updatedAppointment) {
+            return res.status(409).json({ success: false, message: "Appointment changed before payment could be confirmed" });
+        }
+
+        return res.json({ success: true, message: "Payment verified successfully" });
+    } catch (error) {
+        console.error("Failed to verify Razorpay payment:", error);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+}
+
+export { registerUser, loginUser, getProfile, updateProfile, bookAppointment, getUserAppointments, cancelAppointment, paymentRazorpay, verifyRazorpayPayment };
