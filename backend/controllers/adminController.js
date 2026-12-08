@@ -6,6 +6,8 @@ import path from "node:path"
 import Doctor from "../models/doctorModel.js"
 import jwt from 'jsonwebtoken'
 import { imageExtensions, uploadsDirectory } from "../middlewares/multer.js"
+import appointmentModel from "../models/AppointmentModel.js"
+import userModel from "../models/userModel.js"
 
 
 //api for adding doctor
@@ -102,4 +104,67 @@ const allDoctors = async (req, res) => {
         res.json({success:false, message:error.message})
     }
 }
-export {addDoctor, loginAdmin, allDoctors}
+
+const cancelAppointmentAdmin = async (req, res) => {
+    try {
+        const { appointmentId } = req.body;
+        if (typeof appointmentId !== "string" || !/^[a-f\d]{24}$/i.test(appointmentId)) {
+            return res.status(400).json({ success: false, message: "A valid appointment ID is required" });
+        }
+
+        const appointment = await appointmentModel.findOneAndUpdate(
+            { _id: appointmentId, canclelled: false },
+            { $set: { canclelled: true } },
+            { new: true }
+        );
+        if (!appointment) {
+            return res.status(404).json({ success: false, message: "Appointment not found or already cancelled" });
+        }
+
+        try {
+            await Doctor.findByIdAndUpdate(appointment.docId, {
+                $pull: { [`slots_booked.${appointment.slotDate}`]: appointment.slotTime }
+            });
+        } catch (error) {
+            try {
+                await appointmentModel.findOneAndUpdate(
+                    { _id: appointment._id, canclelled: true },
+                    { $set: { canclelled: false } }
+                );
+            } catch (rollbackError) {
+                console.error("Failed to restore appointment after admin cancellation error:", rollbackError);
+            }
+            throw error;
+        }
+
+        return res.json({ success: true, message: "Appointment cancelled successfully" });
+    } catch (error) {
+        console.error("Failed to cancel appointment as admin:", error);
+        return res.status(500).json({ success: false, message: "Unable to cancel appointment" });
+    }
+}
+
+const dashboardAdmin = async (req, res) => {
+    try {
+        const [doctors, appointments, patients, latestAppointments] = await Promise.all([
+            Doctor.countDocuments(),
+            appointmentModel.countDocuments({ canclelled: false }),
+            userModel.countDocuments(),
+            appointmentModel
+                .find({ canclelled: false })
+                .sort({ date: -1 })
+                .limit(5)
+                .lean()
+        ]);
+
+        return res.json({
+            success: true,
+            dashData: { doctors, appointments, patients, latestAppointments }
+        });
+    } catch (error) {
+        console.error("Failed to load admin dashboard data:", error);
+        return res.status(500).json({ success: false, message: "Unable to load dashboard data" });
+    }
+}
+
+export {addDoctor, loginAdmin, allDoctors, cancelAppointmentAdmin, dashboardAdmin}

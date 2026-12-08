@@ -1,1 +1,16 @@
 @import "tailwindcss";
+
+.admin-dashboard-summary {
+  max-width: 620px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-dashboard-latest {
+  max-width: 620px;
+}
+
+@media (max-width: 640px) {
+  .admin-dashboard-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

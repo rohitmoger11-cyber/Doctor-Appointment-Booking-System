@@ -18,7 +18,7 @@ const App = () => {
     <>
       <ToastContainer position='top-right' autoClose={4000} newestOnTop />
       {aToken ? (
-      <div className='bg-[#F8F9F]'>
+      <div className='min-h-screen bg-[#F8F9FF]'>
         <Navbar />
         <div className='flex items-start'>
           <Sidebar />

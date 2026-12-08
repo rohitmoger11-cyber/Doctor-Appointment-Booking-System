@@ -404,4 +404,19 @@ const verifyRazorpayPayment = async (req, res) => {
     }
 }
 
-export { registerUser, loginUser, getProfile, updateProfile, bookAppointment, getUserAppointments, cancelAppointment, paymentRazorpay, verifyRazorpayPayment };
+//API to get all appointment list
+const appointmentAdmin = async (req, res) => {
+    try {
+        const appointments = await appointmentModel
+            .find({})
+            .sort({ date: -1 })
+            .lean();
+
+        return res.json({ success: true, appointments });
+    } catch (error) {
+        console.error("Failed to fetch all appointments:", error);
+        return res.status(500).json({ success: false, message: "Unable to load appointments" });
+    }
+}
+
+export { registerUser, loginUser, getProfile, updateProfile, bookAppointment, getUserAppointments, cancelAppointment, paymentRazorpay, verifyRazorpayPayment, appointmentAdmin };
