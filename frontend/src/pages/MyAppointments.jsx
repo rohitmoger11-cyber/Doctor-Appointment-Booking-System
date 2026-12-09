@@ -292,7 +292,8 @@ const MyAppointments = () => {
             ))
             const message = verification.message || 'Payment successful.'
             setStatus(message)
-            toast.success(message)
+            if (verification.emailSent === false) toast.warning(message)
+            else toast.success(message)
           } catch (verificationError) {
             const message = verificationError.response?.data?.message || verificationError.message || 'Payment verification failed.'
             setError(message)

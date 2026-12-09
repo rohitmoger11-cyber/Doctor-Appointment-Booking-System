@@ -2,17 +2,21 @@
 
 A modern and user-friendly web application for booking and managing doctor appointments.
 
-The application currently runs as a browser-local React prototype while the backend is rebuilt from scratch.
+The application has a React frontend and an Express/MongoDB backend. The backend provides patient, doctor, and administrator APIs; email delivery and payment processing require provider credentials in the backend environment.
 
 ---
 
 ## 🚧 Project Status
 
-**Current Status: Browser-local frontend prototype; backend removed**
+**Current Status: Frontend and backend are available**
 
-The frontend does not require a backend server. Accounts, doctor changes, profiles, and appointments are stored in the current browser using local storage. This mode is for UI development and demonstrations only; it is not secure, data is not shared across browsers/devices, and no real email or payment is processed.
+The frontend connects to the backend using `VITE_BACKEND_URL`. Patient account creation requires email verification; set up SMTP delivery as described below before using signup. Do not commit environment files or provider credentials.
 
-On a fresh browser, use **Create account** and choose **Set up local administrator** to create the first admin login. Patient accounts can be created afterward. Admins can add doctors and set their local login passwords. All roles use the shared login page.
+### Email OTP signup
+
+Copy the settings from `backend/.env.example` into `backend/.env` and set values from your email provider. `MAIL_FROM` should be an address authorized by that provider. Set `FRONTEND_URL` to your public frontend origin so confirmation email action links open the right site. Signup sends a 6-digit code that expires after 10 minutes; resends are rate-limited and verification attempts are capped. A user account is created only after the email code is verified.
+
+The registration API endpoints are `POST /api/user/register`, `POST /api/user/resend-otp`, and `POST /api/user/verify-otp`.
 
 ---
 

@@ -48,21 +48,50 @@ const requestPatientAuth = async (endpoint, payload) => {
   }
 }
 
-export const registerPatientAccount = async (name, email, password) => {
+const requestPatientRegistration = async (endpoint, payload) => {
+  try {
+    const { data } = await axios.post(`${backendUrl}/api/user/${endpoint}`, payload)
+    if (!data.success) {
+      const error = new Error(data.message || 'Unable to verify your email. Please try again.')
+      error.retryAfterSeconds = data.retryAfterSeconds
+      throw error
+    }
+    return data
+  } catch (error) {
+    const requestError = new Error(
+      error.response?.data?.message || error.message || 'Unable to connect to the server. Please try again.',
+      { cause: error }
+    )
+    requestError.retryAfterSeconds = error.response?.data?.retryAfterSeconds ?? error.retryAfterSeconds
+    throw requestError
+  }
+}
+
+export const requestPatientRegistrationOtp = async (name, email, password) => {
   const normalizedName = name.trim()
   const normalizedEmail = email.trim().toLowerCase()
-  const token = await requestPatientAuth('register', {
+  return requestPatientRegistration('register', {
     name: normalizedName,
     email: normalizedEmail,
     password
   })
-  const profile = await requestPatientProfile(token)
+}
+
+export const resendPatientRegistrationOtp = async (email) => {
+  const normalizedEmail = email.trim().toLowerCase()
+  return requestPatientRegistration('resend-otp', { email: normalizedEmail })
+}
+
+export const verifyPatientRegistrationOtp = async (email, otp) => {
+  const normalizedEmail = email.trim().toLowerCase()
+  const { token, user } = await requestPatientRegistration('verify-otp', { email: normalizedEmail, otp })
+  if (!token || !user) throw new Error('Verification succeeded but account details were not returned.')
 
   return saveBackendSession({
     token,
-    name: profile.name || normalizedName,
-    email: profile.email || normalizedEmail,
-    photo: profile.image || ''
+    name: user.name || normalizedEmail.split('@')[0],
+    email: user.email || normalizedEmail,
+    photo: user.image || ''
   })
 }
 

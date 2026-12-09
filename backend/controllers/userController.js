@@ -2,58 +2,294 @@ import validator from "validator";
 import bcrypt from "bcrypt";
 import userModel from "../models/userModel.js";
 import jwt from "jsonwebtoken";
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { imageExtensions, uploadsDirectory } from "../middlewares/multer.js";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/AppointmentModel.js";
+import pendingRegistrationModel from "../models/PendingRegistrationModel.js";
+import { sendAppointmentConfirmation, sendRegistrationOtp } from "../utils/emailService.js";
 import Razorpay from "razorpay"
 
 
-// API to register user
-const registerUser = async (req, res) => {
+const REGISTRATION_OTP_TTL_MS = 10 * 60 * 1000;
+const REGISTRATION_OTP_RESEND_MS = 60 * 1000;
+const REGISTRATION_OTP_MAX_ATTEMPTS = 5;
+const REGISTRATION_OTP_MAX_RESENDS = 5;
+
+const hashRegistrationOtp = (email, otp) => createHmac("sha256", process.env.JWT_SECRET)
+    .update(`${email}:${otp}`)
+    .digest();
+
+const isSameHash = (firstHash, secondHash) => {
+    const first = Buffer.from(firstHash, "hex");
+    const second = Buffer.from(secondHash, "hex");
+    return first.length === second.length && timingSafeEqual(first, second);
+};
+
+const getEmailAddress = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
+
+const sendOtpWithRollback = async (pending, replacement, otp) => {
+    const updated = await pendingRegistrationModel.findOneAndUpdate(
+        pending ? { _id: pending._id } : { email: replacement.email },
+        { $set: replacement },
+        { returnDocument: "after", upsert: !pending, setDefaultsOnInsert: true }
+    );
+
     try {
+        await sendRegistrationOtp(updated.email, updated.name, otp);
+        return updated;
+    } catch (error) {
+        try {
+            if (pending) {
+                await pendingRegistrationModel.findByIdAndUpdate(pending._id, {
+                    $set: {
+                        name: pending.name,
+                        passwordHash: pending.passwordHash,
+                        otpHash: pending.otpHash,
+                        attempts: pending.attempts,
+                        resendCount: pending.resendCount,
+                        lastSentAt: pending.lastSentAt,
+                        expiresAt: pending.expiresAt
+                    }
+                });
+            } else {
+                await pendingRegistrationModel.deleteOne({ _id: updated._id, otpHash: replacement.otpHash });
+            }
+        } catch (rollbackError) {
+            console.error("Failed to restore pending registration after email delivery error:", rollbackError);
+        }
+        throw error;
+    }
+};
 
-        const { name, email, password } = req.body;
+const requestRegistrationOtp = async (req, res) => {
+    try {
+        const { name, password } = req.body || {};
+        const email = getEmailAddress(req.body?.email);
 
-        if(!name || !email || !password) {
-            return res.json({ success: false, message: "Please fill all the fields" });
+        if (typeof name !== "string" || !name.trim() || !email || typeof password !== "string") {
+            return res.status(400).json({ success: false, message: "Please fill all the fields" });
+        }
+        if (!validator.isEmail(email)) {
+            return res.status(400).json({ success: false, message: "Please enter a valid email" });
+        }
+        if (name.trim().length > 100) {
+            return res.status(400).json({ success: false, message: "Name must be 100 characters or fewer" });
+        }
+        if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 8 characters and no more than 72 bytes"
+            });
+        }
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT secret is not configured");
         }
 
-        //validating email format
-        if(!validator.isEmail(email)) {
-            return res.json({ success: false, message: "Please enter a valid email" });
+        const existingUser = await userModel.findOne({ email });
+        if (existingUser) {
+            return res.status(409).json({ success: false, message: "An account with this email already exists. Please log in." });
         }
 
-        //Validating strong password
-        if(password.length < 8) {
-            return res.json({ success: false, message: "Enter a strong password" });
+        const now = new Date();
+        const pending = await pendingRegistrationModel.findOne({ email }).lean();
+        if (pending && pending.expiresAt > now) {
+            if (pending.resendCount >= REGISTRATION_OTP_MAX_RESENDS) {
+                return res.json({
+                    success: true,
+                    message: "Please verify the code already sent. No more codes can be sent for this registration.",
+                    expiresInSeconds: Math.max(0, Math.ceil((pending.expiresAt.getTime() - now.getTime()) / 1000)),
+                    retryAfterSeconds: Math.max(0, Math.ceil((pending.expiresAt.getTime() - now.getTime()) / 1000))
+                });
+            }
+            const retryAfterSeconds = Math.ceil(
+                (pending.lastSentAt.getTime() + REGISTRATION_OTP_RESEND_MS - now.getTime()) / 1000
+            );
+            if (retryAfterSeconds > 0) {
+                return res.json({
+                    success: true,
+                    message: "A verification code was already sent. Please check your email.",
+                    expiresInSeconds: Math.max(0, Math.ceil((pending.expiresAt.getTime() - now.getTime()) / 1000)),
+                    retryAfterSeconds
+                });
+            }
         }
 
-        // Hashing user password
-        const salt= await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
-
-        // Saving user to database
-        const userData ={
-            name,
+        const resendCount = pending && pending.expiresAt > now ? pending.resendCount + 1 : 0;
+        const otp = String(randomInt(100000, 1000000));
+        const replacement = {
+            name: name.trim(),
             email,
-            password: hashedPassword
+            passwordHash: await bcrypt.hash(password, 10),
+            otpHash: hashRegistrationOtp(email, otp).toString("hex"),
+            attempts: 0,
+            resendCount,
+            lastSentAt: now,
+            expiresAt: new Date(now.getTime() + REGISTRATION_OTP_TTL_MS)
+        };
+        await sendOtpWithRollback(pending, replacement, otp);
+
+        return res.json({
+            success: true,
+            message: "A verification code has been sent to your email.",
+            expiresInSeconds: REGISTRATION_OTP_TTL_MS / 1000,
+            retryAfterSeconds: REGISTRATION_OTP_RESEND_MS / 1000
+        });
+    } catch (error) {
+        if (error.code === "MAIL_NOT_CONFIGURED") {
+            return res.status(503).json({
+                success: false,
+                message: "Email delivery is not configured. Set MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS, and MAIL_FROM in the backend environment."
+            });
+        }
+        if (error.code === "MAIL_DELIVERY_FAILED") {
+            console.error("Failed to deliver registration OTP:", error.cause || error);
+            return res.status(502).json({ success: false, message: "Unable to send verification email. Please try again." });
+        }
+        console.error("Failed to start user registration:", error);
+        return res.status(500).json({ success: false, message: "Unable to start registration. Please try again." });
+    }
+}
+
+const resendRegistrationOtp = async (req, res) => {
+    try {
+        const email = getEmailAddress(req.body?.email);
+        if (!email || !validator.isEmail(email)) {
+            return res.status(400).json({ success: false, message: "Please enter a valid email" });
+        }
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT secret is not configured");
         }
 
-        // Here you would typically save userData to your database
-        const newUser = new userModel(userData);
-        const user=await newUser.save();
+        const now = new Date();
+        const pending = await pendingRegistrationModel.findOne({ email }).lean();
+        if (!pending || pending.expiresAt <= now) {
+            if (pending) await pendingRegistrationModel.deleteOne({ _id: pending._id });
+            return res.status(404).json({ success: false, message: "Registration expired. Please start again." });
+        }
+        if (pending.resendCount >= REGISTRATION_OTP_MAX_RESENDS) {
+            const retryAfterSeconds = Math.max(0, Math.ceil((pending.expiresAt.getTime() - now.getTime()) / 1000));
+            return res.status(429).json({
+                success: false,
+                message: "Too many verification codes requested. Please verify the current code or wait for it to expire.",
+                retryAfterSeconds
+            });
+        }
 
-        // _id 
+        const retryAfterSeconds = Math.ceil(
+            (pending.lastSentAt.getTime() + REGISTRATION_OTP_RESEND_MS - now.getTime()) / 1000
+        );
+        if (retryAfterSeconds > 0) {
+            return res.status(429).json({
+                success: false,
+                message: "Please wait before requesting another verification code.",
+                retryAfterSeconds
+            });
+        }
+
+        const otp = String(randomInt(100000, 1000000));
+        const replacement = {
+            name: pending.name,
+            email: pending.email,
+            passwordHash: pending.passwordHash,
+            otpHash: hashRegistrationOtp(email, otp).toString("hex"),
+            attempts: 0,
+            resendCount: pending.resendCount + 1,
+            lastSentAt: now,
+            expiresAt: new Date(now.getTime() + REGISTRATION_OTP_TTL_MS)
+        };
+        await sendOtpWithRollback(pending, replacement, otp);
+
+        return res.json({
+            success: true,
+            message: "A new verification code has been sent.",
+            expiresInSeconds: REGISTRATION_OTP_TTL_MS / 1000,
+            retryAfterSeconds: REGISTRATION_OTP_RESEND_MS / 1000
+        });
+    } catch (error) {
+        if (error.code === "MAIL_NOT_CONFIGURED") {
+            return res.status(503).json({
+                success: false,
+                message: "Email delivery is not configured. Set MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS, and MAIL_FROM in the backend environment."
+            });
+        }
+        if (error.code === "MAIL_DELIVERY_FAILED") {
+            console.error("Failed to deliver registration OTP:", error.cause || error);
+            return res.status(502).json({ success: false, message: "Unable to resend verification email. Please try again." });
+        }
+        console.error("Failed to resend registration OTP:", error);
+        return res.status(500).json({ success: false, message: "Unable to resend verification code. Please try again." });
+    }
+}
+
+const verifyRegistrationOtp = async (req, res) => {
+    try {
+        const email = getEmailAddress(req.body?.email);
+        const { otp } = req.body || {};
+        if (!email || !validator.isEmail(email) || typeof otp !== "string" || !/^\d{6}$/.test(otp)) {
+            return res.status(400).json({ success: false, message: "Enter a valid email and 6-digit code" });
+        }
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT secret is not configured");
+        }
+
+        const pending = await pendingRegistrationModel.findOne({ email });
+        if (!pending) {
+            return res.status(400).json({ success: false, message: "Verification code is invalid or expired. Please start again." });
+        }
+        if (pending.expiresAt <= new Date()) {
+            await pendingRegistrationModel.deleteOne({ _id: pending._id });
+            return res.status(400).json({ success: false, message: "Verification code expired. Please start again." });
+        }
+        if (pending.attempts >= REGISTRATION_OTP_MAX_ATTEMPTS) {
+            await pendingRegistrationModel.deleteOne({ _id: pending._id });
+            return res.status(429).json({ success: false, message: "Too many incorrect codes. Please start registration again." });
+        }
+
+        const submittedOtpHash = hashRegistrationOtp(email, otp);
+        const storedOtpHash = Buffer.from(pending.otpHash, "hex");
+        if (
+            submittedOtpHash.length !== storedOtpHash.length ||
+            !isSameHash(submittedOtpHash.toString("hex"), pending.otpHash)
+        ) {
+            const updatedPending = await pendingRegistrationModel.findOneAndUpdate(
+                { _id: pending._id, attempts: { $lt: REGISTRATION_OTP_MAX_ATTEMPTS } },
+                { $inc: { attempts: 1 } },
+                { returnDocument: "after" }
+            );
+            if (updatedPending?.attempts >= REGISTRATION_OTP_MAX_ATTEMPTS) {
+                await pendingRegistrationModel.deleteOne({ _id: pending._id });
+                return res.status(429).json({ success: false, message: "Too many incorrect codes. Please start registration again." });
+            }
+            return res.status(400).json({ success: false, message: "Verification code is incorrect." });
+        }
+
+        const user = await userModel.create({
+            name: pending.name,
+            email: pending.email,
+            password: pending.passwordHash
+        });
+        try {
+            await pendingRegistrationModel.deleteOne({ _id: pending._id });
+        } catch (cleanupError) {
+            console.error("Failed to remove a completed pending registration:", cleanupError);
+        }
+
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET);
-
-        res.json({ success: true, token });
-
-    }catch (error) {
-        console.error(error);
-        res.json({ success: false, message: error.message });
+        return res.json({
+            success: true,
+            token,
+            user: { name: user.name, email: user.email, image: user.image },
+            message: "Email verified and account created successfully."
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({ success: false, message: "An account with this email already exists. Please log in." });
+        }
+        console.error("Failed to verify registration OTP:", error);
+        return res.status(500).json({ success: false, message: "Unable to verify your email. Please try again." });
     }
 }
 
@@ -133,7 +369,7 @@ const updateProfile = async (req, res) => {
         }
 
         const updatedUser = await userModel
-            .findByIdAndUpdate(req.userId, updateData, { new: true, runValidators: true })
+            .findByIdAndUpdate(req.userId, updateData, { returnDocument: "after", runValidators: true })
             .select("-password");
         if (!updatedUser) {
             return res.status(404).json({ success: false, message: "User not found" });
@@ -176,7 +412,7 @@ const bookAppointment = async (req,res)=>{
                 [slotPath]: { $ne: slotTime }
             },
             { $addToSet: { [slotPath]: slotTime } },
-            { new: true }
+            { returnDocument: "after" }
         ).select("-password");
 
         if (!docData) {
@@ -256,7 +492,7 @@ const cancelAppointment = async (req, res) => {
         const appointment = await appointmentModel.findOneAndUpdate(
             { _id: appointmentId, UserId: req.userId, canclelled: false },
             { $set: { canclelled: true } },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!appointment) {
@@ -326,7 +562,7 @@ const paymentRazorpay = async (req, res) => {
         const updatedAppointment = await appointmentModel.findOneAndUpdate(
             { _id: appointmentId, UserId: req.userId, canclelled: false, payment: false },
             { $set: { razorpayOrderId: order.id } },
-            { new: true }
+            { returnDocument: "after" }
         );
         if (!updatedAppointment) {
             return res.status(409).json({ success: false, message: "Appointment is no longer available for payment" });
@@ -391,13 +627,36 @@ const verifyRazorpayPayment = async (req, res) => {
                 payment: false
             },
             { $set: { payment: true, razorpayPaymentId: razorpay_payment_id } },
-            { new: true }
+            { returnDocument: "after" }
         );
         if (!updatedAppointment) {
             return res.status(409).json({ success: false, message: "Appointment changed before payment could be confirmed" });
         }
 
-        return res.json({ success: true, message: "Payment verified successfully" });
+        let emailSent = false;
+        try {
+            const user = await userModel.findById(req.userId).select("name email").lean();
+            if (!user?.email) {
+                throw new Error("Patient email address is not available");
+            }
+
+            await sendAppointmentConfirmation({
+                email: user.email,
+                name: user.name,
+                appointment: updatedAppointment
+            });
+            emailSent = true;
+        } catch (emailError) {
+            console.error("Payment verified, but appointment confirmation email failed:", emailError.cause || emailError);
+        }
+
+        return res.json({
+            success: true,
+            emailSent,
+            message: emailSent
+                ? "Payment successful. Your confirmation email has been sent."
+                : "Payment successful, but we couldn't send the confirmation email."
+        });
     } catch (error) {
         console.error("Failed to verify Razorpay payment:", error);
         return res.status(500).json({ success: false, message: error.message });
@@ -419,4 +678,17 @@ const appointmentAdmin = async (req, res) => {
     }
 }
 
-export { registerUser, loginUser, getProfile, updateProfile, bookAppointment, getUserAppointments, cancelAppointment, paymentRazorpay, verifyRazorpayPayment, appointmentAdmin };
+export {
+    requestRegistrationOtp,
+    resendRegistrationOtp,
+    verifyRegistrationOtp,
+    loginUser,
+    getProfile,
+    updateProfile,
+    bookAppointment,
+    getUserAppointments,
+    cancelAppointment,
+    paymentRazorpay,
+    verifyRazorpayPayment,
+    appointmentAdmin
+};
