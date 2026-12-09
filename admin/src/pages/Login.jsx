@@ -1,18 +1,25 @@
 import { useContext, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AdminContext } from '../context/AdminContextValue'
+import { DoctorContext } from '../context/DoctorContextValue'
 import { toast } from 'react-toastify'
 
 const Login = () => {
+  const navigate = useNavigate()
   const [role, setRole] = useState('admin')
   const [message, setMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const isAdmin = role === 'admin'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const { setAToken, backendUrl } = useContext(AdminContext)
+  const { setAToken, backendUrl: adminBackendUrl } = useContext(AdminContext)
+  const { setDToken, setDoctorData, backendUrl: doctorBackendUrl } = useContext(DoctorContext)
+  const backendUrl = isAdmin ? adminBackendUrl : doctorBackendUrl
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setMessage('')
+    setIsSubmitting(true)
     try {
       const endpoint = isAdmin ? 'admin' : 'doctor'
       const response = await fetch(`${backendUrl}/api/${endpoint}/login`, {
@@ -26,18 +33,32 @@ const Login = () => {
       const data = await response.json()
 
       if (response.ok && data.success && data.token) {
-        setAToken(data.token)
+        if (isAdmin) {
+          setDToken('')
+          setDoctorData(null)
+          setAToken(data.token)
+          navigate('/admin-dashboard')
+        } else {
+          if (!data.doctor) {
+            throw new Error('Doctor login response did not include a doctor profile.')
+          }
+          setAToken('')
+          setDToken(data.token)
+          setDoctorData(data.doctor)
+          navigate('/doctor-dashboard')
+        }
       } else {
         const errorMessage = data.message || 'Login failed. Please check your credentials.'
-        if (isAdmin) {
-          toast.error(errorMessage)
-        } else {
-          setMessage(errorMessage)
-        }
+        setMessage(errorMessage)
+        toast.error(errorMessage)
       }
     } catch (error) {
       console.error('Error during login:', error)
-      setMessage('Unable to connect to the server. Please try again.')
+      const errorMessage = error.message || 'Unable to connect to the server. Please try again.'
+      setMessage(errorMessage)
+      toast.error(errorMessage)
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -84,9 +105,10 @@ const Login = () => {
 
         <button
           type='submit'
-          className='mt-1 h-[34px] w-full rounded-md bg-[#6366e8] text-sm font-medium text-white transition hover:bg-[#5558d8] focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:ring-offset-2'
+          disabled={isSubmitting}
+          className='mt-1 h-[34px] w-full rounded-md bg-[#6366e8] text-sm font-medium text-white transition hover:bg-[#5558d8] focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-70'
         >
-          Login
+          {isSubmitting ? 'Signing in...' : 'Login'}
         </button>
 
         {message && <p className='mt-3 text-xs text-red-600' role='alert'>{message}</p>}
