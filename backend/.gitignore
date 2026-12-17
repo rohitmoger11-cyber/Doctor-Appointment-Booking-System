@@ -1,3 +1,9 @@
 /uploads/
+<<<<<<< HEAD
 /.env/
 /.env.example/
+=======
+.env
+.env.*
+!.env.example
+>>>>>>> 7618564 (Ignore the .env file)
